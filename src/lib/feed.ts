@@ -17,6 +17,10 @@ export { GOAL_SIGNAL_THRESHOLD };
 
 const MAX_LIVE_SUMMARIES = 14;
 
+/** Hesabı 45 saniye bellekte tut → sayfalar anında açılır, ESPN yükü düşer */
+let feedCache: { key: string; at: number; feed: TodayFeed } | null = null;
+const FEED_TTL_MS = 45_000;
+
 function dateLabel(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
   const month = Number(dateKey.slice(4, 6));
@@ -163,6 +167,9 @@ function previousDayKey(dateKey: string): string {
 
 export async function getTodayFeed(): Promise<TodayFeed> {
   const dateKey = istanbulDateKey();
+  if (feedCache && feedCache.key === dateKey && Date.now() - feedCache.at < FEED_TTL_MS) {
+    return feedCache.feed;
+  }
 
   // Tek istekte dünyadaki tüm maçlar (dün + bugün), sonra Istanbul gününe göre süzülür
   const [todayEvents, previousEvents] = await Promise.all([
@@ -258,7 +265,7 @@ export async function getTodayFeed(): Promise<TodayFeed> {
 
   logPicks(matches, dateKey);
 
-  return {
+  const feed: TodayFeed = {
     dateKey,
     dateLabel: dateLabel(dateKey),
     generatedAt: new Date().toISOString(),
@@ -268,6 +275,9 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     stats: buildStats(matches),
     degraded: matches.length === 0,
   };
+
+  feedCache = { key: dateKey, at: Date.now(), feed };
+  return feed;
 }
 
 export async function getMatchById(id: string): Promise<{ match: AnalyzedMatch | null; feed: TodayFeed }> {
