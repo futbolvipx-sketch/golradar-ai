@@ -76,18 +76,68 @@ export type LeagueTable = Map<string, TeamTableRow>;
 
 const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 
+/** ESPN datacenter IP'lerinde çıplak istekleri kısıtlayabiliyor → tarayıcı benzeri başlıklar */
+const ESPN_HEADERS = {
+  accept: "application/json, text/plain, */*",
+  "accept-language": "tr-TR,tr;q=0.9,en;q=0.8",
+  "user-agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  referer: "https://www.espn.com/",
+} as const;
+
+export interface EspnDiagnostic {
+  url: string;
+  status: number | null;
+  ok: boolean;
+  bytes: number;
+  error?: string;
+}
+
+const lastDiagnostics: EspnDiagnostic[] = [];
+
+export function getEspnDiagnostics(): EspnDiagnostic[] {
+  return [...lastDiagnostics];
+}
+
 async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
-  try {
-    const response = await fetch(url, {
-      headers: { accept: "application/json" },
-      next: { revalidate },
-    });
-    if (!response.ok) return null;
-    return (await response.json()) as T;
-  } catch (error) {
-    console.warn(`[espn] istek başarısız: ${url}`, error instanceof Error ? error.message : error);
-    return null;
+  let lastError = "";
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      const response = await fetch(url, {
+        headers: ESPN_HEADERS,
+        next: { revalidate },
+        signal: AbortSignal.timeout(12_000),
+      });
+
+      const text = await response.text();
+      if (response.ok && text.length > 0) {
+        try {
+          const parsed = JSON.parse(text) as T;
+          record({ url, status: response.status, ok: true, bytes: text.length });
+          return parsed;
+        } catch {
+          lastError = "gövde JSON değil";
+        }
+      } else {
+        lastError = `HTTP ${response.status}`;
+      }
+      record({ url, status: response.status, ok: false, bytes: text.length, error: lastError });
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+      record({ url, status: null, ok: false, bytes: 0, error: lastError });
+    }
+
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
   }
+
+  console.warn(`[espn] istek başarısız (${lastError}): ${url}`);
+  return null;
+}
+
+function record(diagnostic: EspnDiagnostic): void {
+  lastDiagnostics.unshift(diagnostic);
+  if (lastDiagnostics.length > 40) lastDiagnostics.pop();
 }
 
 /** Europe/Istanbul günü — YYYYMMDD */
