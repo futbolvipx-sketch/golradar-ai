@@ -6,7 +6,7 @@ import { BoltIcon, SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import { TopPickCard } from "@/components/TopPickCard";
-import { cornerTopBoard, getTodayFeed, goalBoard, goalSignalMatches } from "@/lib/feed";
+import { cornerTopBoard, getTodayFeed, goalBoard, goalSignalMatches, liveMatches } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
@@ -24,6 +24,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const { m } = await searchParams;
   const feed = await getTodayFeed();
 
+  const live = liveMatches(feed.matches);
   const goals = goalBoard(feed.matches, 3);
   const corners = cornerTopBoard(feed.matches, 3, goals.map((match) => match.id));
   const signals = goalSignalMatches(feed.matches);
@@ -58,6 +59,23 @@ export default async function HomePage({ searchParams }: HomeProps) {
             <b>{signals.length}</b> gol sinyali
           </span>
         </div>
+
+        {live.length > 0 ? (
+          <section className="section" style={{ marginTop: 2 }}>
+            <SectionHeader
+              title="Şu an sahada"
+              icon={BoltIcon}
+              note={`${live.length} canlı`}
+              href="/canli"
+              linkLabel="Tümü"
+            />
+            <div className="stack">
+              {live.slice(0, 4).map((match) => (
+                <SignalRow key={match.id} match={match} />
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         <MarketTabs
           id="home-tabs"
@@ -124,11 +142,15 @@ export default async function HomePage({ searchParams }: HomeProps) {
                     ? "En güvenilir öneriler"
                     : `${active} üst önerileri`
             }
-            note={`${active === "tumu" ? feed.matches.length : filtered.length} maç`}
+            note={
+              active === "tumu"
+                ? `${Math.min(feed.matches.length, 40)} / ${feed.matches.length} maç`
+                : `${filtered.length} maç`
+            }
           />
           <div className="stack">
             {active === "tumu"
-              ? feed.matches.map((match) => <SignalRow key={match.id} match={match} />)
+              ? feed.matches.slice(0, 40).map((match) => <SignalRow key={match.id} match={match} />)
               : filtered.map((match, index) => {
                   if (active === "korner") {
                     return (

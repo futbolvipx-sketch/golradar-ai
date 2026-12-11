@@ -34,8 +34,15 @@ ESPN açık skor API'si (anahtar gerekmez):
 sorunsuz yanıt veriyor. Bu yüzden istemci önce `site.web.api`, olmazsa `site.api`
 host'unu deniyor (`ESPN_HOSTS`). `/api/debug/espn?probe=1` hangi kaynağın erişilebilir
 olduğunu raporlar.
-16 lig: Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, Süper Lig, Eredivisie, Primeira Liga,
-Pro League, Premiership, Brasileirão, MLS, Liga MX + Championship, 2. Bundesliga, Serie B.
+**Kaynak artık dünya geneli:** `.../sports/soccer/all/scoreboard?dates=YYYYMMDD` tek istekle
+günün **tüm** futbol maçlarını verir (tüm ülkeler, kadın ligleri, kupalar). Lig adı/ülke bilgisi
+`leagues/dropdown` kataloğundan (24 saat cache) çözülür; saat dilimi sınırı için dün + bugün
+çekilip **Istanbul gününe göre** süzülür. Puan durumu yalnızca o gün maçı olan en fazla 14 lig
+için çekilir.
+
+**Neden:** sadece 16 ligi tarayan eski sürüm, o liglerde maç olmadığında "canlı maç yok"
+diyordu; artık Ligue 2, Keuken Kampioen, İskoçya Championship, Avusturya Bundesliga, kadın
+ligleri ve kupalar dahil her canlı maç listede.
 
 Önbellek: skorlar 120 sn, canlı özet 30 sn, puan durumu 6 saat (Next.js fetch cache).
 

@@ -192,6 +192,7 @@ interface RawScoreboard {
 
 interface RawEvent {
   id: string;
+  uid?: string;
   date: string;
   competitions?: {
     status?: {
@@ -200,7 +201,19 @@ interface RawEvent {
     };
     venue?: { fullName?: string };
     broadcasts?: { names?: string[] }[];
-    odds?: { overUnder?: number }[];
+    odds?: {
+      overUnder?: number;
+      provider?: { name?: string };
+      moneyline?: {
+        home?: { close?: { odds?: unknown } };
+        draw?: { close?: { odds?: unknown } };
+        away?: { close?: { odds?: unknown } };
+      };
+      total?: {
+        over?: { close?: { line?: unknown; odds?: unknown } };
+        under?: { close?: { line?: unknown; odds?: unknown } };
+      };
+    }[];
     competitors?: {
       homeAway?: string;
       score?: string;
@@ -328,6 +341,187 @@ export async function fetchTeamStats(
     shots: stats.get("totalShots") ?? 0,
     shotsOnTarget: stats.get("shotsOnTarget") ?? 0,
   };
+}
+
+
+/* ------------------------------------------------------------------ *
+ * Dünya geneli skor tahtası: tek istekte günün TÜM futbol maçları
+ * ------------------------------------------------------------------ */
+
+interface LeagueMeta {
+  slug: string;
+  name: string;
+}
+
+const COUNTRY_BY_PREFIX: Record<string, { country: string; flag: string }> = {
+  eng: { country: "İngiltere", flag: "🏴" },
+  esp: { country: "İspanya", flag: "🇪🇸" },
+  ger: { country: "Almanya", flag: "🇩🇪" },
+  ita: { country: "İtalya", flag: "🇮🇹" },
+  fra: { country: "Fransa", flag: "🇫🇷" },
+  tur: { country: "Türkiye", flag: "🇹🇷" },
+  ned: { country: "Hollanda", flag: "🇳🇱" },
+  por: { country: "Portekiz", flag: "🇵🇹" },
+  bel: { country: "Belçika", flag: "🇧🇪" },
+  sco: { country: "İskoçya", flag: "🏴" },
+  bra: { country: "Brezilya", flag: "🇧🇷" },
+  usa: { country: "ABD", flag: "🇺🇸" },
+  mex: { country: "Meksika", flag: "🇲🇽" },
+  arg: { country: "Arjantin", flag: "🇦🇷" },
+  aut: { country: "Avusturya", flag: "🇦🇹" },
+  sui: { country: "İsviçre", flag: "🇨🇭" },
+  den: { country: "Danimarka", flag: "🇩🇰" },
+  nor: { country: "Norveç", flag: "🇳🇴" },
+  swe: { country: "İsveç", flag: "🇸🇪" },
+  pol: { country: "Polonya", flag: "🇵🇱" },
+  gre: { country: "Yunanistan", flag: "🇬🇷" },
+  ksa: { country: "Suudi Arabistan", flag: "🇸🇦" },
+  jpn: { country: "Japonya", flag: "🇯🇵" },
+  kor: { country: "Güney Kore", flag: "🇰🇷" },
+  chn: { country: "Çin", flag: "🇨🇳" },
+  aus: { country: "Avustralya", flag: "🇦🇺" },
+  ind: { country: "Hindistan", flag: "🇮🇳" },
+  rus: { country: "Rusya", flag: "🇷🇺" },
+  ukr: { country: "Ukrayna", flag: "🇺🇦" },
+  cro: { country: "Hırvatistan", flag: "🇭🇷" },
+  srb: { country: "Sırbistan", flag: "🇷🇸" },
+  cze: { country: "Çekya", flag: "🇨🇿" },
+  rou: { country: "Romanya", flag: "🇷🇴" },
+  hun: { country: "Macaristan", flag: "🇭🇺" },
+  bul: { country: "Bulgaristan", flag: "🇧🇬" },
+  isr: { country: "İsrail", flag: "🇮🇱" },
+  egy: { country: "Mısır", flag: "🇪🇬" },
+  mar: { country: "Fas", flag: "🇲🇦" },
+  rsa: { country: "Güney Afrika", flag: "🇿🇦" },
+  col: { country: "Kolombiya", flag: "🇨🇴" },
+  chi: { country: "Şili", flag: "🇨🇱" },
+  per: { country: "Peru", flag: "🇵🇪" },
+  uru: { country: "Uruguay", flag: "🇺🇾" },
+  ecu: { country: "Ekvador", flag: "🇪🇨" },
+  par: { country: "Paraguay", flag: "🇵🇾" },
+  bol: { country: "Bolivya", flag: "🇧🇴" },
+  ven: { country: "Venezuela", flag: "🇻🇪" },
+  fin: { country: "Finlandiya", flag: "🇫🇮" },
+  irl: { country: "İrlanda", flag: "🇮🇪" },
+  wal: { country: "Galler", flag: "🏴" },
+  nir: { country: "K. İrlanda", flag: "🏴" },
+  svk: { country: "Slovakya", flag: "🇸🇰" },
+  svn: { country: "Slovenya", flag: "🇸🇮" },
+  bih: { country: "Bosna-Hersek", flag: "🇧🇦" },
+  mkd: { country: "Makedonya", flag: "🇲🇰" },
+  alb: { country: "Arnavutluk", flag: "🇦🇱" },
+  geo: { country: "Gürcistan", flag: "🇬🇪" },
+  aze: { country: "Azerbaycan", flag: "🇦🇿" },
+  kaz: { country: "Kazakistan", flag: "🇰🇿" },
+  cyp: { country: "Kıbrıs", flag: "🇨🇾" },
+  uefa: { country: "Avrupa Kupaları", flag: "🇪🇺" },
+  fifa: { country: "Dünya", flag: "🌍" },
+  concacaf: { country: "CONCACAF", flag: "🌎" },
+  conmebol: { country: "CONMEBOL", flag: "🌎" },
+  afc: { country: "AFC", flag: "🌏" },
+  caf: { country: "CAF", flag: "🌍" },
+};
+
+const TIER1_PREFIXES = new Set(["eng", "esp", "ger", "ita", "fra", "tur", "ned", "por", "bel", "sco", "bra", "usa", "mex", "uefa"]);
+
+let catalogCache: { data: Map<string, LeagueMeta>; expires: number } | null = null;
+
+/** ESPN lig kataloğu (id → slug/isim) — 24 saat önbellek */
+async function fetchLeagueCatalog(): Promise<Map<string, LeagueMeta>> {
+  if (catalogCache && Date.now() < catalogCache.expires) return catalogCache.data;
+
+  const data = await espnJson<{ leagues?: { id?: string; slug?: string; name?: string }[] }>(
+    `https://${ESPN_HOSTS[0]}/apis/site/v2/leagues/dropdown?sport=soccer&limit=400`,
+    86400,
+  );
+
+  const map = new Map<string, LeagueMeta>();
+  for (const league of data?.leagues ?? []) {
+    if (league.id && league.slug) {
+      map.set(String(league.id), { slug: league.slug, name: league.name ?? league.slug });
+    }
+  }
+  if (map.size > 0) catalogCache = { data: map, expires: Date.now() + 24 * 60 * 60 * 1000 };
+  return map;
+}
+
+function leagueFromId(id: string, catalog: Map<string, LeagueMeta>): EspnLeague {
+  const meta = catalog.get(id);
+  const slug = meta?.slug ?? "unknown";
+  const prefix = slug.split(".")[0] ?? slug;
+  const place = COUNTRY_BY_PREFIX[prefix] ?? { country: "Dünya", flag: "🌍" };
+  const known = LEAGUES.find((league) => league.slug === slug);
+
+  return {
+    slug,
+    name: meta?.name ?? "Futbol",
+    shortName: known?.shortName ?? meta?.name ?? "Futbol",
+    country: place.country,
+    flag: place.flag,
+    tier: TIER1_PREFIXES.has(prefix) ? 1 : 2,
+  };
+}
+
+function mapEvent(event: NonNullable<RawScoreboard["events"]>[number], catalog: Map<string, LeagueMeta>): EspnEvent | null {
+  const competition = event.competitions?.[0];
+  const competitors = competition?.competitors ?? [];
+  const home = competitors.find((c) => c.homeAway === "home");
+  const away = competitors.find((c) => c.homeAway === "away");
+  if (!home || !away) return null;
+
+  const leagueId = /~l:(\d+)~/.exec(event.uid ?? "")?.[1] ?? "";
+  const state =
+    competition?.status?.type?.state === "in"
+      ? "in"
+      : competition?.status?.type?.state === "post"
+        ? "post"
+        : "pre";
+
+  return {
+    id: event.id,
+    date: event.date,
+    state,
+    statusDetail:
+      competition?.status?.type?.shortDetail ??
+      competition?.status?.type?.detail ??
+      (state === "pre" ? "Başlamadı" : ""),
+    clock: competition?.status?.displayClock ?? "",
+    venue: competition?.venue?.fullName ?? "",
+    broadcast: competition?.broadcasts?.[0]?.names?.[0] ?? "",
+    oddsTotal: competition?.odds?.[0]?.overUnder,
+    odds: parseOdds(competition?.odds?.[0], (competition?.odds?.[0] as { provider?: { name?: string } })?.provider?.name),
+    home: mapTeam(home),
+    away: mapTeam(away),
+    league: leagueFromId(leagueId, catalog),
+  };
+}
+
+/** Istanbul günü (YYYYMMDD) */
+function dayKeyOf(iso: string): string {
+  return istanbulDateKey(new Date(iso));
+}
+
+/**
+ * Tek istekte dünyadaki tüm futbol maçları (ESPN "all" skor tahtası).
+ * Yalnızca istenen Istanbul gününe ait maçlar döner.
+ */
+export async function fetchAllEvents(dateKey: string): Promise<EspnEvent[]> {
+  const [catalog, data] = await Promise.all([
+    fetchLeagueCatalog(),
+    espnJson<RawScoreboard>(`${ESPN_BASE}/all/scoreboard?dates=${dateKey}`, 120),
+  ]);
+  if (!data?.events) return [];
+
+  const seen = new Set<string>();
+  const events: EspnEvent[] = [];
+  for (const raw of data.events) {
+    const mapped = mapEvent(raw, catalog);
+    if (!mapped || seen.has(mapped.id)) continue;
+    if (dayKeyOf(mapped.date) !== dateKey) continue; // gün sınırı düzeltmesi
+    seen.add(mapped.id);
+    events.push(mapped);
+  }
+  return events;
 }
 
 /** Belirli bir günün fikstürü (tek lig) */

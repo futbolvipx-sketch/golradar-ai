@@ -1,7 +1,6 @@
 import { analyzeEvent } from "./analysis";
 import {
-  LEAGUES,
-  fetchLeagueEvents,
+  fetchAllEvents,
   fetchLeagueTable,
   fetchMatchSummary,
   fetchTeamStats,
@@ -16,7 +15,7 @@ import type { AnalyzedMatch, HeroStats, LeagueSummary, PickResult, TodayFeed } f
 
 export { GOAL_SIGNAL_THRESHOLD };
 
-const MAX_LIVE_SUMMARIES = 12;
+const MAX_LIVE_SUMMARIES = 14;
 
 function dateLabel(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
@@ -150,31 +149,61 @@ function buildLeagueSummary(matches: AnalyzedMatch[]): LeagueSummary[] {
  * Günün tüm maçları: 16 lig paralel taranır, her maç için model + sinyal üretilir.
  * Ağ çağrıları fetch cache'i üzerinden önbelleklenir (skor 120 sn, puan durumu 6 saat).
  */
+/** YYYYMMDD → bir önceki gün */
+function previousDayKey(dateKey: string): string {
+  const year = Number(dateKey.slice(0, 4));
+  const month = Number(dateKey.slice(4, 6));
+  const day = Number(dateKey.slice(6, 8));
+  const date = new Date(Date.UTC(year, month - 1, day));
+  date.setUTCDate(date.getUTCDate() - 1);
+  return `${date.getUTCFullYear()}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(
+    date.getUTCDate(),
+  ).padStart(2, "0")}`;
+}
+
 export async function getTodayFeed(): Promise<TodayFeed> {
   const dateKey = istanbulDateKey();
 
-  // ESPN'i boğmamak için ligleri 4'erli gruplar hâlinde tararız
-  const CHUNK = 4;
+  // Tek istekte dünyadaki tüm maçlar (dün + bugün), sonra Istanbul gününe göre süzülür
+  const [todayEvents, previousEvents] = await Promise.all([
+    fetchAllEvents(dateKey),
+    fetchAllEvents(previousDayKey(dateKey)),
+  ]);
+
+  const byId = new Map<string, EspnEvent>();
+  for (const event of [...previousEvents, ...todayEvents]) byId.set(event.id, event);
+  const events = [...byId.values()];
+
+  // Puan durumu yalnızca bugün maçı olan ligler için (en fazla 14 lig, 4'erli gruplar)
+  const leagueSlugs = [...new Set(events.map((event) => event.league.slug))]
+    .filter((slug) => slug !== "unknown")
+    .slice(0, 14);
+
   const tableByLeague = new Map<string, LeagueTable>();
-  const rawEvents: { event: EspnEvent; table: LeagueTable }[] = [];
-
-  for (let i = 0; i < LEAGUES.length; i += CHUNK) {
-    const chunk = LEAGUES.slice(i, i + CHUNK);
+  const TABLE_CHUNK = 4;
+  for (let i = 0; i < leagueSlugs.length; i += TABLE_CHUNK) {
+    const chunk = leagueSlugs.slice(i, i + TABLE_CHUNK);
     const results = await Promise.all(
-      chunk.map(async (league) => {
-        const [table, events] = await Promise.all([
-          fetchLeagueTable(league),
-          fetchLeagueEvents(league, dateKey),
-        ]);
-        return { league, table, events };
-      }),
+      chunk.map(async (slug) => ({
+        slug,
+        table: await fetchLeagueTable({
+          slug,
+          name: slug,
+          shortName: slug,
+          country: "",
+          flag: "",
+          tier: 1,
+        }),
+      })),
     );
-
-    for (const { league, table, events } of results) {
-      tableByLeague.set(league.slug, table);
-      for (const event of events) rawEvents.push({ event, table });
-    }
+    for (const { slug, table } of results) tableByLeague.set(slug, table);
   }
+
+  const emptyTable: LeagueTable = new Map();
+  const rawEvents: { event: EspnEvent; table: LeagueTable }[] = events.map((event) => ({
+    event,
+    table: tableByLeague.get(event.league.slug) ?? emptyTable,
+  }));
 
   const liveEvents = rawEvents.filter(({ event }) => event.state === "in").slice(0, MAX_LIVE_SUMMARIES);
   const summaries = new Map<string, MatchSummary>();
