@@ -84,8 +84,12 @@ export default async function HomePage() {
               </span>
             </div>
             <div className="tile">
-              <span className="tile-value">{feed.stats.winners}</span>
-              <span className="tile-label">Kazanan</span>
+              <span className="tile-value">
+                {feed.stats.winners > 0 ? feed.stats.winners : feed.stats.live}
+              </span>
+              <span className="tile-label">
+                {feed.stats.winners > 0 ? "Kazanan" : "Canlı maç"}
+              </span>
             </div>
             <div className="tile">
               <span className="tile-value is-amber">{feed.stats.pending}</span>
