@@ -27,7 +27,13 @@ eden mobil-öncelikli radar uygulaması. Next.js 15 (App Router) · TypeScript �
 
 ## Veri kaynağı
 ESPN açık skor API'si (anahtar gerekmez):
-`site.api.espn.com/apis/site/v2/sports/soccer/{lig}/scoreboard|summary` ve `.../standings`.
+`{host}/apis/site/v2/sports/soccer/{lig}/scoreboard|summary` ve `{host}/apis/v2/sports/soccer/{lig}/standings`.
+
+**Host seçimi:** ESPN aynı API'yi iki hostta sunuyor. Bulut/datacenter IP'lerinden
+(Fly, Render, AWS) `site.api.espn.com` **HTTP 403** dönerken `site.web.api.espn.com`
+sorunsuz yanıt veriyor. Bu yüzden istemci önce `site.web.api`, olmazsa `site.api`
+host'unu deniyor (`ESPN_HOSTS`). `/api/debug/espn?probe=1` hangi kaynağın erişilebilir
+olduğunu raporlar.
 16 lig: Premier League, LaLiga, Bundesliga, Serie A, Ligue 1, Süper Lig, Eredivisie, Primeira Liga,
 Pro League, Premiership, Brasileirão, MLS, Liga MX + Championship, 2. Bundesliga, Serie B.
 
