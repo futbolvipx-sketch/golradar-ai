@@ -25,6 +25,20 @@ export interface Pick {
   confidence: number;
 }
 
+/** Korner üst hattı (sadece "üst" — alt korner önerilmez) */
+export interface CornerLine {
+  line: number;
+  probability: number;
+  label: string;
+}
+
+/** Gol sinyali: 1.5 / 2.5 / 3.5 üst hatlarından en güveniliri */
+export interface GoalSignal {
+  line: number;
+  probability: number;
+  label: string;
+}
+
 export interface Signal {
   score: number;
   title: string;
@@ -52,6 +66,40 @@ export interface AnalyzedMatch {
   signal: Signal;
   cornerEstimate: number;
   corners: { home: number | null; away: number | null };
+  /** Tüm piyasalar (yüzdeye göre azalan) */
+  markets: Pick[];
+  /** En güvenilir korner üst hattı */
+  cornerPick: CornerLine | null;
+  /** Korner üst hatları (yalnızca üst) */
+  cornerLines: CornerLine[];
+  /** Gol sinyali: %75 eşiğini geçen en güvenilir üst hat */
+  goalSignal: GoalSignal | null;
+}
+
+export interface AlertItem {
+  id: string;
+  home: string;
+  away: string;
+  league: string;
+  label: string;
+  probability: number;
+  minute: number | null;
+  state: MatchState;
+  kickoff: string;
+}
+
+export interface PickResult {
+  key: string;
+  dateKey: string;
+  matchId: string;
+  title: string;
+  league: string;
+  pickLabel: string;
+  market: string;
+  probability: number;
+  confidence: number;
+  outcome: "hit" | "miss" | "pending";
+  score: string;
 }
 
 export interface LeagueSummary {

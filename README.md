@@ -39,6 +39,27 @@ Pro League, Premiership, Brasileirão, MLS, Liga MX + Championship, 2. Bundeslig
 
 Önbellek: skorlar 120 sn, canlı özet 30 sn, puan durumu 6 saat (Next.js fetch cache).
 
+## v3 · sinyaller, filtreler ve bildirim
+
+- **Piyasa filtreleri (ana sayfa):** `/?m=guvenilir`, `/?m=1.5`, `/?m=2.5`, `/?m=korner` —
+  her liste yüzdesi yüksekten aza sıralıdır (1. sıra = en yüksek yüzde).
+- **Gol sinyali eşiği:** 1.5 / 2.5 / 3.5 üst hatlarından en güveniliri alınır;
+  **%75 altındaki sinyaller gösterilmez** (`GOAL_SIGNAL_THRESHOLD`).
+- **Kornerler yalnızca "üst":** 7.5–11.5 hatları Poisson ile hesaplanır, "en güvenilir korner"
+  ~%78 olasılığa en yakın hattır. Alt korner önerisi üretilmez.
+- **Öneri penceresi:** maç öncesi %62–90 (hedef ~%78), canlı %55–92; %97 üzeri gösterilmez
+  (bilgi değeri yok). Bu yüzden öneriler ağırlıklı olarak 1.5 Üst / KG / favori taraf olur.
+- **Maç detayında hızlı butonlar:** En Güvenilir · Korner Üst · 1.5 Üst · 2.5 Üst
+  (ilgili panele atlar).
+- **Başarı takibi (`/basar`):** her öneri maç sonunda gerçek skorla notlanır
+  (MS 1/X/2, 1.5/2.5/3.5 üst, 2.5 alt, KG). İsabet oranı, kazanan/kaybeden/bekleyen sayıları.
+  Kayıtlar süreç belleğinde tutulur; sunucu yeniden başlarsa gün içi kayıt sıfırlanır.
+- **Bildirim düğmesi (üst çubuktaki zil):** açıldığında `/api/alerts` dakikada bir yoklanır;
+  %75 üzeri yeni bir gol sinyali düştüğünde tarayıcı bildirimi (izin yoksa uygulama içi uyarı)
+  gösterilir.
+- **Sadeleştirme:** ana sayfa tek akışa indirildi (özet kart → filtre çipleri → gol sinyalleri →
+  en yüksek yüzdeler → tüm maçlar), lig bazlı tekrar eden gruplar kaldırıldı.
+
 ## Komutlar
 
 ```bash

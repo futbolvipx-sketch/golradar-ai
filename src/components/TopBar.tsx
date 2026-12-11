@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { AlertBell } from "./AlertBell";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface TopBarProps {
@@ -30,20 +31,28 @@ export function TopBar({ liveCount, subtitle }: TopBarProps) {
 
       <div className="topbar-actions">
         <ThemeToggle />
-        <Link className="icon-btn" href="/canli" aria-label={`${liveCount} canlı maç`}>
+        <Link className="icon-btn" href="/basar" aria-label="Başarı takibi">
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
             <path
-              d="M18 8.5a6 6 0 10-12 0c0 5-2 6.5-2 6.5h16s-2-1.5-2-6.5z"
+              d="M8 4h8v5a4 4 0 01-8 0V4z"
               fill="none"
               stroke="currentColor"
               strokeWidth="1.6"
               strokeLinejoin="round"
             />
-            <path d="M10 19a2.2 2.2 0 004 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            <path
+              d="M8 5H5.5v1.5A3.5 3.5 0 009 10M16 5h2.5v1.5A3.5 3.5 0 0115 10"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path d="M12 13v4M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
           </svg>
-          {liveCount > 0 ? (
-            <span className="badge-count">{liveCount > 99 ? "99+" : liveCount}</span>
-          ) : null}
+        </Link>
+        <AlertBell />
+        <Link className="icon-btn" href="/canli" aria-label={`${liveCount} canlı maç`}>
+          <span className="live-pill">{liveCount}</span>
         </Link>
       </div>
     </header>

@@ -1,35 +1,61 @@
 import Link from "next/link";
 
 import { BottomNav } from "@/components/BottomNav";
+import { MarketPills } from "@/components/MarketPills";
 import { PickRow } from "@/components/PickRow";
 import { BoltIcon, RadarOrb, SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import {
+  cornerBoard,
   getTodayFeed,
-  highConfidenceMatches,
+  goalSignalMatches,
   liveMatches,
-  strongestSignals,
-  upcomingMatches,
+  topByProbability,
 } from "@/lib/feed";
+import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+interface HomeProps {
+  searchParams: Promise<{ m?: string }>;
+}
+
+function probOf(match: AnalyzedMatch, label: string): number {
+  return match.markets.find((market) => market.label === label)?.probability ?? 0;
+}
+
+export default async function HomePage({ searchParams }: HomeProps) {
+  const { m } = await searchParams;
   const feed = await getTodayFeed();
   const live = liveMatches(feed.matches);
-  const signals = live.length > 0 ? live.slice(0, 4) : strongestSignals(feed.matches, 4);
-  const signalsTitle = live.length > 0 ? "En Güçlü Canlı Sinyaller" : "En Güçlü Ön Sinyaller";
-  const highlights = highConfidenceMatches(feed.matches, 60).slice(0, 6);
-  const upcoming = upcomingMatches(feed.matches);
+  const goals = goalSignalMatches(feed.matches);
+  const ranked = topByProbability(feed.matches, 6);
 
-  const byLeague = new Map<string, AnalyzedMatch[]>();
-  for (const match of feed.matches) {
-    const key = `${match.league.flag} ${match.league.country} · ${match.league.shortName}`;
-    const bucket = byLeague.get(key);
-    if (bucket) bucket.push(match);
-    else byLeague.set(key, [match]);
+  const active = m === "guvenilir" || m === "1.5" || m === "2.5" || m === "korner" ? m : "tumu";
+
+  let filtered: AnalyzedMatch[] = [];
+  let filterTitle = "";
+  let filterNote = "";
+
+  if (active === "guvenilir") {
+    filtered = [...feed.matches]
+      .filter((match) => match.state !== "post")
+      .sort((a, b) => b.pick.probability - a.pick.probability || b.prediction.confidence - a.prediction.confidence);
+    filterTitle = "En Güvenilir";
+    filterNote = `${filtered.length} maç · yüzdesi yüksekten aza`;
+  } else if (active === "1.5" || active === "2.5") {
+    const label = `${active} Üst`;
+    filtered = [...feed.matches]
+      .filter((match) => match.state !== "post" && probOf(match, label) > 0)
+      .sort((a, b) => probOf(b, label) - probOf(a, label));
+    filterTitle = `${label} · En yüksek yüzde`;
+    filterNote = `${filtered.length} maç`;
+  } else if (active === "korner") {
+    filtered = cornerBoard(feed.matches).filter((match) => match.cornerPick !== null);
+    filterTitle = "Korner Üst";
+    filterNote = `${filtered.length} maç · sadece üst hatlar`;
   }
 
   const hitRateLabel =
@@ -47,49 +73,32 @@ export default async function HomePage() {
           </p>
         ) : null}
 
-        <section className="hero">
+        <section className="hero hero-compact">
           <div className="hero-inner">
             <RadarOrb />
             <div className="hero-copy">
               <span className="stage-chip">
                 <i className="live-dot" aria-hidden="true" />
-                Aşama 1 · {feed.stats.live > 0 ? "Canlı" : "Analiz hazır"}
+                {feed.stats.live > 0 ? `${feed.stats.live} canlı` : "Analiz hazır"}
               </span>
-              <h1 className="hero-title">GOL RADARI AI</h1>
+              <h1 className="hero-title">Günün Radarı</h1>
               <p className="hero-sub">
-                <b>{feed.stats.live} canlı maç</b> ve <b>{feed.stats.upcoming} yaklaşan maç</b> gerçek
-                istatistiklerle analiz ediliyor · {feed.dateLabel}
+                {feed.stats.analyzed} maç analiz edildi · {goals.length} gol sinyali %75+
               </p>
               <Link className="cta" href="/canli">
-                Radarı Aç
-                <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
-                  <path
-                    d="M4 10h11M11 5l5 5-5 5"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
+                Canlı radar
               </Link>
             </div>
           </div>
 
           <div className="hero-tiles">
-            <div className="tile">
+            <Link className="tile" href="/basar">
               <span className="tile-value">{hitRateLabel}</span>
-              <span className="tile-label">
-                {feed.stats.hitRate !== null ? "Gerçek isabet" : "Ort. güven"}
-              </span>
-            </div>
+              <span className="tile-label">{feed.stats.hitRate !== null ? "İsabet" : "Ort. güven"}</span>
+            </Link>
             <div className="tile">
-              <span className="tile-value">
-                {feed.stats.winners > 0 ? feed.stats.winners : feed.stats.live}
-              </span>
-              <span className="tile-label">
-                {feed.stats.winners > 0 ? "Kazanan" : "Canlı maç"}
-              </span>
+              <span className="tile-value">{goals.length}</span>
+              <span className="tile-label">Gol sinyali</span>
             </div>
             <div className="tile">
               <span className="tile-value is-amber">{feed.stats.pending}</span>
@@ -97,81 +106,100 @@ export default async function HomePage() {
             </div>
           </div>
         </section>
-      </main>
 
-      <div className="league-strip" aria-label="Bugünün ligleri">
-        {feed.leagues.map((league) => (
-          <span className="league-chip" key={league.slug}>
-            <span aria-hidden="true">{league.flag}</span>
-            <b>{league.shortName ?? league.name}</b>
-            <em>{league.matches}</em>
-          </span>
-        ))}
-      </div>
+        <MarketPills active={active} />
 
-      <div className="screen">
-        <section className="section">
-          <SectionHeader
-            title={signalsTitle}
-            icon={BoltIcon}
-            href="/canli"
-            linkLabel="Tümü"
-          />
-          {signals.length === 0 ? (
-            <div className="empty">
-              <h3>Bugün maç yok</h3>
-              <p>Seçili liglerde bugün fikstür görünmüyor. Yarın tekrar bak.</p>
-            </div>
-          ) : (
-            <div className="stack">
-              {signals.map((match) => (
-                <SignalRow key={match.id} match={match} />
-              ))}
-            </div>
-          )}
-        </section>
-
-        {highlights.length > 0 ? (
+        {active !== "tumu" ? (
           <section className="section">
-            <SectionHeader title="Günün Öne Çıkanları" href="/guvenilir" linkLabel="Güvenilir 3" />
-            <div className="stack">
-              {highlights.map((match, index) => (
-                <PickRow key={match.id} match={match} rank={index + 1} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        <section className="section">
-          <SectionHeader
-            title="Günün tüm maçları"
-            note={`${feed.stats.analyzed} maç`}
-            href="/guvenilir"
-            linkLabel="Güvenilir"
-          />
-          {[...byLeague.entries()].map(([league, matches]) => (
-            <div key={league} style={{ marginBottom: 14 }}>
-              <div className="pick-conf" style={{ margin: "6px 2px 7px", fontSize: "0.6rem" }}>
-                {league} · {matches.length} maç
+            <SectionHeader title={filterTitle} note={filterNote} href="/" linkLabel="Temizle" />
+            {filtered.length === 0 ? (
+              <div className="empty">
+                <h3>Bu filtrede maç yok</h3>
+                <p>Bugünün fikstüründe bu piyasa için sinyal oluşmadı.</p>
               </div>
+            ) : (
               <div className="stack">
-                {matches.map((match) => (
+                {active === "korner"
+                  ? filtered.map((match, index) => (
+                      <PickRow
+                        key={match.id}
+                        match={match}
+                        rank={index + 1}
+                        label={match.cornerPick?.label ?? "Korner"}
+                        probability={match.cornerPick?.probability ?? 0}
+                        note={`${match.cornerPick?.label} · ${
+                          match.state === "pre" ? formatKickoffShort(match.kickoff) : `${match.minute}'`
+                        } · ${match.league.flag} ${match.league.shortName}`}
+                      />
+                    ))
+                  : filtered.map((match, index) => {
+                      const label = active === "guvenilir" ? match.pick.label : `${active} Üst`;
+                      return (
+                        <PickRow
+                          key={match.id}
+                          match={match}
+                          rank={index + 1}
+                          label={label}
+                          probability={active === "guvenilir" ? match.pick.probability : probOf(match, label)}
+                        />
+                      );
+                    })}
+              </div>
+            )}
+          </section>
+        ) : (
+          <>
+            <section className="section">
+              <SectionHeader title="Gol Sinyali %75+" icon={BoltIcon} note={`${goals.length} maç`} />
+              {goals.length === 0 ? (
+                <div className="empty">
+                  <h3>%75 üzeri gol sinyali yok</h3>
+                  <p>Eşiği geçen maç çıktığında burada listelenir.</p>
+                </div>
+              ) : (
+                <div className="stack">
+                  {goals.slice(0, 5).map((match, index) => (
+                    <PickRow
+                      key={match.id}
+                      match={match}
+                      rank={index + 1}
+                      label={match.goalSignal?.label ?? "Gol"}
+                      probability={match.goalSignal?.probability ?? 0}
+                    />
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <section className="section">
+              <SectionHeader title="En Yüksek Yüzdeli Öneriler" href="/guvenilir" linkLabel="Güvenilir" />
+              <div className="stack">
+                {ranked.map((match, index) => (
+                  <PickRow key={match.id} match={match} rank={index + 1} />
+                ))}
+              </div>
+            </section>
+
+            <section className="section">
+              <SectionHeader
+                title={live.length > 0 ? "Canlı ve sıradaki maçlar" : "Günün tüm maçları"}
+                note={`${feed.stats.analyzed} maç`}
+                href="/canli"
+                linkLabel="Canlı"
+              />
+              <div className="stack">
+                {feed.matches.map((match) => (
                   <SignalRow key={match.id} match={match} />
                 ))}
               </div>
-            </div>
-          ))}
-        </section>
-
-        {upcoming.length === 0 && live.length === 0 ? null : (
-          <p className="pull-hint">↻ Sayfayı yenile · veriler 2 dakikada bir tazelenir</p>
+            </section>
+          </>
         )}
-      </div>
+      </main>
 
       <p className="disclaimer">
-        <b>Uyarı.</b> GOL RADAR AI bir olasılık motorudur: Poisson dağılımı + Dixon-Coles düzeltmesi
-        ile çalışır. Çıktılar kesin sonuç garantisi değildir, bahis tavsiyesi değildir. Veri kaynağı:
-        ESPN açık skor akışı · Model: poisson-radar-2.0
+        <b>Uyarı.</b> Olasılıklar Poisson + Dixon-Coles modelinin çıktısıdır; kesin sonuç garantisi
+        değildir. Veri: ESPN açık skor akışı · Model: poisson-radar-2.0
       </p>
 
       <BottomNav />

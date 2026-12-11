@@ -7,7 +7,12 @@ import {
   type Prediction,
   type TeamStrength,
 } from "./model";
-import type { AnalyzedMatch, Pick, Signal, TeamView } from "./types";
+import type { AnalyzedMatch, CornerLine, GoalSignal, Pick, Signal, TeamView } from "./types";
+
+type MatchBase = Omit<
+  AnalyzedMatch,
+  "signal" | "pick" | "cornerEstimate" | "corners" | "markets" | "cornerPick" | "cornerLines" | "goalSignal"
+>;
 
 const NEUTRAL = { attack: 1, defense: 1, winRate: 0.33, rank: 10, played: 0, goalsFor: 0, goalsAgainst: 0 };
 
@@ -110,12 +115,67 @@ function choosePick(options: Pick[], window: PickWindow): Pick {
   const inWindow = viable.filter(
     (option) => option.probability >= window.min && option.probability <= window.max,
   );
-  const pool = inWindow.length > 0 ? inWindow : viable;
-  return [...pool].sort(
+  // Pencere boşsa "bariz" seçimlere (%95+) kaçmamak için önce üst sınırın altına bakılır
+  const underMax = viable.filter((option) => option.probability <= window.max);
+  const pool = inWindow.length > 0 ? inWindow : underMax.length > 0 ? underMax : viable;
+  const best = [...pool].sort(
     (a, b) =>
       Math.abs(a.probability - window.target) - Math.abs(b.probability - window.target) ||
       b.probability - a.probability,
   )[0] as Pick;
+  // Gösterimde %97 üzeri yüzde kullanılmaz (bilgi değeri yok)
+  return { ...best, probability: Math.min(best.probability, 0.97) };
+}
+
+/** Gol sinyali eşiği — bu yüzdenin altındaki gol sinyalleri gösterilmez */
+export const GOAL_SIGNAL_THRESHOLD = 0.75;
+
+/** Poisson: P(X > line) — line 8.5 ise P(X >= 9) */
+function poissonOver(lambda: number, line: number): number {
+  const k = Math.floor(line);
+  let cumulative = 0;
+  let term = Math.exp(-lambda);
+  for (let i = 0; i <= k; i += 1) {
+    if (i > 0) term *= lambda / i;
+    cumulative += term;
+  }
+  return Math.min(0.99, Math.max(0.01, 1 - cumulative));
+}
+
+const CORNER_LINES = [7.5, 8.5, 9.5, 10.5, 11.5];
+const GOAL_LINES = [1.5, 2.5, 3.5];
+
+function buildCornerLines(expected: number): CornerLine[] {
+  return CORNER_LINES.map((line) => ({
+    line,
+    probability: Math.round(poissonOver(expected, line) * 1000) / 1000,
+    label: `${line} Üst korner`,
+  }));
+}
+
+/** En güvenilir korner üst hattı: ~%78 civarına en yakın hat */
+function pickCorner(lines: CornerLine[]): CornerLine | null {
+  if (lines.length === 0) return null;
+  const window = lines.filter((l) => l.probability >= 0.55 && l.probability <= 0.9);
+  const pool = window.length > 0 ? window : lines;
+  return [...pool].sort((a, b) => Math.abs(a.probability - 0.78) - Math.abs(b.probability - 0.78))[0] ?? null;
+}
+
+/**
+ * Gol sinyali: 1.5 / 2.5 / 3.5 üst hatlarından en güveniliri (%95 üstü bariz sayılır),
+ * %75 eşiğinin altındaysa sinyal yok.
+ */
+function pickGoalSignal(probabilities: Record<number, number>): GoalSignal | null {
+  const candidates = GOAL_LINES.map((line) => ({
+    line,
+    probability: probabilities[line] ?? 0,
+    label: `${line} Üst`,
+  })).filter((c) => c.probability > 0 && c.probability <= 0.95);
+
+  const best = [...candidates].sort((a, b) => b.probability - a.probability)[0];
+  if (!best) return null;
+  if (best.probability < GOAL_SIGNAL_THRESHOLD) return null;
+  return { line: best.line, probability: Math.round(best.probability * 1000) / 1000, label: best.label };
 }
 
 function preMatchPick(prediction: Prediction, event: EspnEvent): Pick {
@@ -124,15 +184,19 @@ function preMatchPick(prediction: Prediction, event: EspnEvent): Pick {
     { market: "1X2", label: `MS 1 · ${event.home.team.shortName}`, probability: prediction.homeWin, confidence },
     { market: "1X2", label: "MS X", probability: prediction.draw, confidence },
     { market: "1X2", label: `MS 2 · ${event.away.team.shortName}`, probability: prediction.awayWin, confidence },
+    { market: "Gol", label: "1.5 Üst", probability: prediction.over15, confidence },
     { market: "Gol", label: "2.5 Üst", probability: prediction.over25, confidence },
+    { market: "Gol", label: "3.5 Üst", probability: prediction.over35, confidence },
     { market: "Gol", label: "2.5 Alt", probability: 1 - prediction.over25, confidence },
     { market: "KG", label: "Karşılıklı gol var", probability: prediction.btts, confidence },
+    { market: "KG", label: "KG yok", probability: 1 - prediction.btts, confidence },
   ];
-  return choosePick(options, { min: 0.5, max: 0.86, target: 0.68 });
+  // Yüzdeler yüksek kalsın: pencere %62–90, hedef ~%78
+  return choosePick(options, { min: 0.62, max: 0.9, target: 0.78 });
 }
 
 function liveSignal(
-  match: Omit<AnalyzedMatch, "signal" | "pick" | "cornerEstimate" | "corners">,
+  match: MatchBase,
   summary: MatchSummary | null,
 ): { signal: Signal; pick: Pick } {
   const live = match.live;
@@ -171,7 +235,7 @@ function liveSignal(
   pickOptions.push({ market: "Gol", label: "2.5 Üst", probability: over25, confidence: score });
   pickOptions.push({ market: "Gol", label: "3.5 Üst", probability: over35, confidence: score });
 
-  const pick = choosePick(pickOptions, { min: 0.45, max: 0.92, target: 0.7 });
+  const pick = choosePick(pickOptions, { min: 0.55, max: 0.92, target: 0.78 });
 
   const detailParts: string[] = [`${minute}'`];
   if (totalShots > 0) detailParts.push(`${totalShots} şut (${totalSot} isabet)`);
@@ -201,22 +265,21 @@ function liveSignal(
 }
 
 function preMatchSignal(
-  match: Omit<AnalyzedMatch, "signal" | "pick" | "cornerEstimate" | "corners">,
+  match: MatchBase,
   pick: Pick,
 ): Signal {
-  const xgTotal = match.prediction.xgHome + match.prediction.xgAway;
   return {
     score: match.prediction.confidence,
     title: pick.label,
-    detail: `xG ${match.prediction.xgHome.toFixed(2)} – ${match.prediction.xgAway.toFixed(2)} · ${Math.round(
+    detail: `xG ${match.prediction.xgHome.toFixed(2)} – ${match.prediction.xgAway.toFixed(2)} · 2.5 üst %${Math.round(
       match.prediction.over25 * 100,
-    )}% 2.5 üst · toplam ${xgTotal.toFixed(1)}`,
+    )}`,
     tone: match.prediction.confidence >= 72 ? "hot" : match.prediction.confidence >= 55 ? "warm" : "calm",
   };
 }
 
 function cornerEstimate(
-  match: Omit<AnalyzedMatch, "signal" | "pick" | "cornerEstimate" | "corners">,
+  match: MatchBase,
   summary: MatchSummary | null,
 ): number {
   const homeCorners = summary?.homeStats.corners ?? 0;
@@ -254,6 +317,27 @@ export function analyzeEvent(
       ? adjustForLive(prediction, { minute, homeScore: home.score, awayScore: away.score })
       : null;
 
+  const cornerExpected = cornerEstimate(
+    {
+      id: event.id,
+      slug: event.id,
+      league: event.league,
+      kickoff: event.date,
+      state: event.state,
+      statusDetail: event.statusDetail,
+      clock: event.clock,
+      minute,
+      venue: event.venue,
+      broadcast: event.broadcast,
+      home,
+      away,
+      prediction,
+      live,
+      events: summary?.events ?? [],
+    },
+    summary,
+  );
+
   const base = {
     id: event.id,
     slug: event.id,
@@ -270,29 +354,84 @@ export function analyzeEvent(
     prediction,
     live,
     events: summary?.events ?? [],
-  } satisfies Omit<AnalyzedMatch, "signal" | "pick" | "cornerEstimate" | "corners">;
+  } satisfies MatchBase;
+
+  const cornerLines = buildCornerLines(cornerExpected);
+  const cornerPick = pickCorner(cornerLines);
 
   if (event.state === "in") {
     const { signal, pick } = liveSignal(base, summary);
+    const liveLines = live?.lines ?? [];
+    const goalProbabilities: Record<number, number> = {};
+    for (const line of GOAL_LINES) {
+      goalProbabilities[line] = liveLines.find((l) => l.line === line)?.probability ?? 0;
+    }
+    const markets: Pick[] = [
+      ...(live
+        ? [
+            { market: "1X2", label: `MS 1 · ${home.shortName}`, probability: live.homeWin, confidence: pick.confidence },
+            { market: "1X2", label: "MS X", probability: live.draw, confidence: pick.confidence },
+            { market: "1X2", label: `MS 2 · ${away.shortName}`, probability: live.awayWin, confidence: pick.confidence },
+          ]
+        : []),
+      ...GOAL_LINES.map((line) => ({
+        market: "Gol",
+        label: `${line} Üst`,
+        probability: goalProbabilities[line] ?? 0,
+        confidence: pick.confidence,
+      })).filter((option) => option.probability > 0),
+      ...(cornerPick
+        ? [{ market: "Korner", label: cornerPick.label, probability: cornerPick.probability, confidence: pick.confidence }]
+        : []),
+    ].sort((a, b) => b.probability - a.probability);
+
     return {
       ...base,
       signal,
       pick,
-      cornerEstimate: cornerEstimate(base, summary),
+      cornerEstimate: cornerExpected,
       corners: {
         home: summary?.homeStats.corners ?? null,
         away: summary?.awayStats.corners ?? null,
       },
+      markets,
+      cornerLines,
+      cornerPick,
+      goalSignal: pickGoalSignal(goalProbabilities),
     };
   }
 
   const pick = preMatchPick(prediction, event);
+  const goalProbabilities = {
+    1.5: prediction.over15,
+    2.5: prediction.over25,
+    3.5: prediction.over35,
+  };
+  const markets: Pick[] = [
+    { market: "1X2", label: `MS 1 · ${home.shortName}`, probability: prediction.homeWin, confidence: prediction.confidence },
+    { market: "1X2", label: "MS X", probability: prediction.draw, confidence: prediction.confidence },
+    { market: "1X2", label: `MS 2 · ${away.shortName}`, probability: prediction.awayWin, confidence: prediction.confidence },
+    { market: "Gol", label: "1.5 Üst", probability: prediction.over15, confidence: prediction.confidence },
+    { market: "Gol", label: "2.5 Üst", probability: prediction.over25, confidence: prediction.confidence },
+    { market: "Gol", label: "3.5 Üst", probability: prediction.over35, confidence: prediction.confidence },
+    { market: "Gol", label: "2.5 Alt", probability: 1 - prediction.over25, confidence: prediction.confidence },
+    { market: "KG", label: "Karşılıklı gol var", probability: prediction.btts, confidence: prediction.confidence },
+    { market: "KG", label: "KG yok", probability: 1 - prediction.btts, confidence: prediction.confidence },
+    ...(cornerPick
+      ? [{ market: "Korner", label: cornerPick.label, probability: cornerPick.probability, confidence: prediction.confidence }]
+      : []),
+  ].sort((a, b) => b.probability - a.probability);
+
   return {
     ...base,
     signal: preMatchSignal(base, pick),
     pick,
-    cornerEstimate: cornerEstimate(base, null),
+    cornerEstimate: cornerExpected,
     corners: { home: null, away: null },
+    markets,
+    cornerLines,
+    cornerPick,
+    goalSignal: pickGoalSignal(goalProbabilities),
   };
 }
 

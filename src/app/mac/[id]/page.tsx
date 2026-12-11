@@ -39,23 +39,17 @@ export default async function MatchPage({ params }: PageProps) {
   const prediction = match.prediction;
   const live = match.live;
 
-  const markets = live
-    ? [
-        { label: "2.5 Üst (canlı)", value: live.lines.find((l) => l.line === 2.5)?.probability ?? 0 },
-        { label: "3.5 Üst (canlı)", value: live.lines.find((l) => l.line === 3.5)?.probability ?? 0 },
-        { label: "Sonraki gol var", value: live.nextGoal },
-        { label: "MS 1 (canlı)", value: live.homeWin },
-        { label: "MS X (canlı)", value: live.draw },
-        { label: "MS 2 (canlı)", value: live.awayWin },
-      ]
-    : [
-        { label: "2.5 Üst", value: prediction.over25 },
-        { label: "2.5 Alt", value: 1 - prediction.over25 },
-        { label: "1.5 Üst", value: prediction.over15 },
-        { label: "3.5 Üst", value: prediction.over35 },
-        { label: "Karşılıklı gol", value: prediction.btts },
-        { label: "KG yok", value: 1 - prediction.btts },
-      ];
+  const markets = match.markets.map((market) => ({ label: market.label, value: market.probability }));
+  const quickPicks = [
+    { key: "en-guvenilir", title: "En Güvenilir", label: match.pick.label, value: match.pick.probability },
+    ...(match.cornerPick
+      ? [{ key: "korner", title: "Korner Üst", label: match.cornerPick.label, value: match.cornerPick.probability }]
+      : []),
+    ...["1.5 Üst", "2.5 Üst"].map((label) => {
+      const found = match.markets.find((market) => market.label === label);
+      return { key: label.replace(".", "-").replace(" ", "-"), title: label, label, value: found?.probability ?? 0 };
+    }),
+  ].filter((item) => item.value > 0);
 
   const grid = prediction.grid.slice(0, 6).map((row) => row.slice(0, 6));
   const maxCell = Math.max(...grid.flat(), 0.0001);
@@ -74,6 +68,12 @@ export default async function MatchPage({ params }: PageProps) {
           </Link>
           <Link className="pill-link is-active" href={`/mac/${match.id}`}>
             {match.league.shortName}
+          </Link>
+          <Link className="pill-link" href={`/mac/${match.id}#korner`}>
+            Korner üst
+          </Link>
+          <Link className="pill-link" href={`/mac/${match.id}#piyasalar`}>
+            Piyasalar
           </Link>
         </div>
 
@@ -147,6 +147,41 @@ export default async function MatchPage({ params }: PageProps) {
           </div>
         </section>
 
+        <div className="quick-grid" id="en-guvenilir">
+          {quickPicks.map((item) => (
+            <a
+              className="quick-btn"
+              key={item.key}
+              href={item.key === "korner" ? "#korner" : item.key === "en-guvenilir" ? "#en-guvenilir" : "#piyasalar"}
+            >
+              <span>{item.title}</span>
+              <b>{Math.round(item.value * 100)}%</b>
+              <em>{item.label}</em>
+            </a>
+          ))}
+        </div>
+
+        <section className="panel" id="korner">
+          <h2 className="panel-title">Korner üst hatları</h2>
+          <p className="panel-note">
+            Beklenen korner {match.cornerEstimate.toFixed(1)}
+            {match.state === "in" && match.corners.home !== null
+              ? ` · şu an ${match.corners.home}-${match.corners.away}`
+              : ""}
+          </p>
+          <ul className="mkt-list">
+            {(match.cornerLines ?? []).map((line) => (
+              <li key={line.line} className={line.line === match.cornerPick?.line ? "is-best" : ""}>
+                <span>{line.label}</span>
+                <b>{pct(line.probability)}</b>
+                <span className="mkt-bar">
+                  <i style={{ width: `${line.probability * 100}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
         <section className="panel">
           <h2 className="panel-title">Takım radarları (sezon verisi)</h2>
           <div className="radar-wrap">
@@ -214,8 +249,8 @@ export default async function MatchPage({ params }: PageProps) {
           </div>
         </section>
 
-        <section className="panel">
-          <h2 className="panel-title">Piyasalar</h2>
+        <section className="panel" id="piyasalar">
+          <h2 className="panel-title">Piyasalar (yüzdeye göre)</h2>
           <ul className="mkt-list">
             {markets.map((market) => (
               <li key={market.label}>

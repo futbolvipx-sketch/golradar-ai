@@ -9,7 +9,10 @@ import {
   type LeagueTable,
   type MatchSummary,
 } from "./espn";
-import type { AnalyzedMatch, HeroStats, LeagueSummary, TodayFeed } from "./types";
+import { GOAL_SIGNAL_THRESHOLD } from "./analysis";
+import type { AnalyzedMatch, HeroStats, LeagueSummary, PickResult, TodayFeed } from "./types";
+
+export { GOAL_SIGNAL_THRESHOLD };
 
 const MAX_LIVE_SUMMARIES = 12;
 
@@ -43,6 +46,53 @@ function isHit(match: AnalyzedMatch): boolean | null {
   const away = match.away.score;
   const actual = home > away ? "MS 1" : home === away ? "MS X" : "MS 2";
   return match.prediction.verdict === actual;
+}
+
+/**
+ * Öneriyi maç sonucuna göre notlar. Korner önerileri maç sonunda doğrulanamadığı
+ * için (canlı korner verisi bitişte gelmiyor) notlanmaz.
+ */
+export function gradePick(match: AnalyzedMatch): "hit" | "miss" | null {
+  if (match.state !== "post") return null;
+  const home = match.home.score;
+  const away = match.away.score;
+  const total = home + away;
+  const label = match.pick.label;
+
+  if (label.startsWith("MS 1")) return home > away ? "hit" : "miss";
+  if (label.startsWith("MS X")) return home === away ? "hit" : "miss";
+  if (label.startsWith("MS 2")) return away > home ? "hit" : "miss";
+  if (label.startsWith("1.5 Üst")) return total > 1.5 ? "hit" : "miss";
+  if (label.startsWith("2.5 Üst")) return total > 2.5 ? "hit" : "miss";
+  if (label.startsWith("3.5 Üst")) return total > 3.5 ? "hit" : "miss";
+  if (label.startsWith("2.5 Alt")) return total < 2.5 ? "hit" : "miss";
+  if (label.startsWith("Karşılıklı gol var")) return home > 0 && away > 0 ? "hit" : "miss";
+  if (label.startsWith("KG yok")) return home > 0 && away > 0 ? "miss" : "hit";
+  return null;
+}
+
+/** Süreç belleğinde tutulan öneri geçmişi (deploy/restart sonrası sıfırlanır) */
+const pickLog = new Map<string, PickResult>();
+
+function logPicks(matches: AnalyzedMatch[], dateKey: string): void {
+  for (const match of matches) {
+    const key = `${dateKey}:${match.id}`;
+    if (pickLog.has(key) && pickLog.get(key)?.outcome !== "pending") continue;
+    const graded = gradePick(match);
+    pickLog.set(key, {
+      key,
+      dateKey,
+      matchId: match.id,
+      title: `${match.home.shortName} - ${match.away.shortName}`,
+      league: `${match.league.flag} ${match.league.shortName}`,
+      pickLabel: match.pick.label,
+      market: match.pick.market,
+      probability: match.pick.probability,
+      confidence: match.prediction.confidence,
+      outcome: graded ?? "pending",
+      score: match.state === "pre" ? "—" : `${match.home.score}-${match.away.score}`,
+    });
+  }
 }
 
 function buildStats(matches: AnalyzedMatch[]): HeroStats {
@@ -137,6 +187,8 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     rawEvents.map(({ event, table }) => analyzeEvent(event, table, summaries.get(event.id) ?? null)),
   );
 
+  logPicks(matches, dateKey);
+
   return {
     dateKey,
     dateLabel: dateLabel(dateKey),
@@ -187,4 +239,53 @@ export function cornerBoard(matches: AnalyzedMatch[]): AnalyzedMatch[] {
   return [...matches]
     .filter((m) => m.state !== "post")
     .sort((a, b) => b.cornerEstimate - a.cornerEstimate);
+}
+
+/** Yüzdesi en yüksek öneriler — 1. sıra en yüksek yüzde */
+export function topByProbability(matches: AnalyzedMatch[], limit = 8): AnalyzedMatch[] {
+  return [...matches]
+    .filter((m) => m.state !== "post")
+    .sort(
+      (a, b) =>
+        b.pick.probability - a.pick.probability || b.prediction.confidence - a.prediction.confidence,
+    )
+    .slice(0, limit);
+}
+
+/** Gol sinyali %75 ve üzeri olan maçlar */
+export function goalSignalMatches(
+  matches: AnalyzedMatch[],
+  threshold = GOAL_SIGNAL_THRESHOLD,
+): AnalyzedMatch[] {
+  return [...matches]
+    .filter((m) => m.goalSignal !== null && m.goalSignal.probability >= threshold)
+    .sort(
+      (a, b) =>
+        (b.goalSignal?.probability ?? 0) - (a.goalSignal?.probability ?? 0) ||
+        b.prediction.confidence - a.prediction.confidence,
+    );
+}
+
+/** Başarı takibi: bugünün önerileri + kazanma oranı */
+export function pickBoard(matches: AnalyzedMatch[], dateKey: string): {
+  rows: PickResult[];
+  wins: number;
+  losses: number;
+  pending: number;
+  rate: number | null;
+} {
+  logPicks(matches, dateKey);
+  const rows = [...pickLog.values()]
+    .filter((row) => row.dateKey === dateKey)
+    .sort((a, b) => {
+      const rank = (r: PickResult) => (r.outcome === "pending" ? 1 : 0);
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+      return b.probability - a.probability;
+    });
+
+  const wins = rows.filter((r) => r.outcome === "hit").length;
+  const losses = rows.filter((r) => r.outcome === "miss").length;
+  const pending = rows.filter((r) => r.outcome === "pending").length;
+  const decided = wins + losses;
+  return { rows, wins, losses, pending, rate: decided > 0 ? wins / decided : null };
 }

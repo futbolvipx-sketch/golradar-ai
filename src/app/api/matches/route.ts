@@ -39,7 +39,14 @@ export async function GET(request: Request) {
         topScoreline: match.prediction.topScoreline,
       },
       live: match.live,
-      corners: { actual: match.corners, estimate: match.cornerEstimate },
+      corners: {
+        actual: match.corners,
+        estimate: match.cornerEstimate,
+        bestOver: match.cornerPick,
+        overs: match.cornerLines,
+      },
+      goalSignal: match.goalSignal,
+      markets: match.markets,
     }),
   );
 

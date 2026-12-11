@@ -6,14 +6,20 @@ import type { AnalyzedMatch } from "@/lib/types";
 interface PickRowProps {
   match: AnalyzedMatch;
   rank: number;
+  /** Varsayılan olarak match.pick gösterilir; gol sinyali gibi farklı bir öneri için geçersiz kılınır */
+  label?: string;
+  probability?: number;
+  note?: string;
 }
 
-export function PickRow({ match, rank }: PickRowProps) {
-  const probability = Math.round(match.pick.probability * 100);
-  const sub =
-    match.state === "pre"
-      ? `${match.pick.label} · ${formatKickoffShort(match.kickoff)} · ${match.league.country} ${match.league.shortName}`
-      : `${match.pick.label} · ${match.minute ?? 90}' · ${match.league.country} ${match.league.shortName}`;
+export function PickRow({ match, rank, label, probability, note }: PickRowProps) {
+  const value = Math.round((probability ?? match.pick.probability) * 100);
+  const pickLabel = label ?? match.pick.label;
+  const sub = note
+    ? note
+    : match.state === "pre"
+      ? `${pickLabel} · ${formatKickoffShort(match.kickoff)} · ${match.league.flag} ${match.league.shortName}`
+      : `${pickLabel} · ${match.minute ?? 90}' · ${match.league.flag} ${match.league.shortName}`;
 
   return (
     <Link className="pick-row" href={`/mac/${match.id}`}>
@@ -25,8 +31,8 @@ export function PickRow({ match, rank }: PickRowProps) {
         <span className="pick-sub">{sub}</span>
       </span>
       <span className="pick-right">
-        <span className="pick-prob">{probability}%</span>
-        <span className="pick-conf">Güven {match.prediction.confidence}</span>
+        <span className="pick-prob">{value}%</span>
+        <span className="pick-conf">{pickLabel}</span>
       </span>
     </Link>
   );
