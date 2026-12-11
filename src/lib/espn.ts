@@ -74,7 +74,19 @@ export interface TeamTableRow {
 
 export type LeagueTable = Map<string, TeamTableRow>;
 
-const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+/**
+ * ESPN'in aynı API'sini sunan iki host var. Datacenter IP'lerinden (Render gibi)
+ * `site.api` 403 dönerken `site.web.api` çalışıyor → önce web host denenir.
+ */
+const ESPN_HOSTS = ["site.web.api.espn.com", "site.api.espn.com"] as const;
+
+const ESPN_BASE = `https://${ESPN_HOSTS[0]}/apis/site/v2/sports/soccer`;
+
+/** ESPN host'unu sırayla denemek için aynı isteğin host varyantları */
+function hostVariants(url: string): string[] {
+  if (!/^https:\/\/(site\.(web\.)?api\.espn\.com)\//.test(url)) return [url];
+  return ESPN_HOSTS.map((host) => url.replace(/^https:\/\/[^/]+/, `https://${host}`));
+}
 
 /** ESPN datacenter IP'lerinde çıplak istekleri kısıtlayabiliyor → tarayıcı benzeri başlıklar */
 const ESPN_HEADERS = {
@@ -102,33 +114,35 @@ export function getEspnDiagnostics(): EspnDiagnostic[] {
 async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
   let lastError = "";
 
-  for (let attempt = 1; attempt <= 2; attempt += 1) {
-    try {
-      const response = await fetch(url, {
-        headers: ESPN_HEADERS,
-        next: { revalidate },
-        signal: AbortSignal.timeout(8_000),
-      });
+  for (const target of hostVariants(url)) {
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        const response = await fetch(target, {
+          headers: ESPN_HEADERS,
+          next: { revalidate },
+          signal: AbortSignal.timeout(7_000),
+        });
 
-      const text = await response.text();
-      if (response.ok && text.length > 0) {
-        try {
-          const parsed = JSON.parse(text) as T;
-          record({ url, status: response.status, ok: true, bytes: text.length });
-          return parsed;
-        } catch {
-          lastError = "gövde JSON değil";
+        const text = await response.text();
+        if (response.ok && text.length > 0) {
+          try {
+            const parsed = JSON.parse(text) as T;
+            record({ url: target, status: response.status, ok: true, bytes: text.length });
+            return parsed;
+          } catch {
+            lastError = "gövde JSON değil";
+          }
+        } else {
+          lastError = `HTTP ${response.status}`;
         }
-      } else {
-        lastError = `HTTP ${response.status}`;
+        record({ url: target, status: response.status, ok: false, bytes: text.length, error: lastError });
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+        record({ url: target, status: null, ok: false, bytes: 0, error: lastError });
       }
-      record({ url, status: response.status, ok: false, bytes: text.length, error: lastError });
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-      record({ url, status: null, ok: false, bytes: 0, error: lastError });
-    }
 
-    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200));
+      if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 150));
+    }
   }
 
   console.warn(`[espn] istek başarısız (${lastError}): ${url}`);
