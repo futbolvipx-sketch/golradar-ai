@@ -1,26 +1,30 @@
 import { NextResponse } from "next/server";
 
-import { databaseStatus } from "@/lib/data";
+import { getTodayFeed } from "@/lib/feed";
 import { MODEL_VERSION } from "@/lib/model";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
 /**
- * Render health check endpoint.
- * Servis ayakta olduğu sürece 200 döner; DB durumu gövdede raporlanır
- * (DB yoksa uygulama demo verisiyle çalışmaya devam eder).
+ * Render health check: uygulama ayakta olduğu sürece 200.
+ * Veri kaynağı durumu gövdede raporlanır.
  */
 export async function GET() {
-  const db = await databaseStatus();
+  const started = Date.now();
+  const feed = await getTodayFeed();
 
   return NextResponse.json(
     {
       status: "ok",
-      mode: db.reachable ? "database" : "demo",
       model: MODEL_VERSION,
+      source: "espn",
+      mode: feed.degraded ? "degraded" : "live",
+      date: feed.dateKey,
+      matches: feed.stats.analyzed,
+      live: feed.stats.live,
+      latencyMs: Date.now() - started,
       uptimeSeconds: Math.round(process.uptime()),
-      database: db,
       timestamp: new Date().toISOString(),
     },
     { headers: { "cache-control": "no-store" } },

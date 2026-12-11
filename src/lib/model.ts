@@ -1,28 +1,30 @@
 /**
- * GOL RADAR AI — tahmin motoru
- * Poisson dağılımı + Dixon-Coles düşük skor düzeltmesi.
- * Saf fonksiyonlar: DB, ağ veya rastgelelik yok → aynı girdi her zaman aynı çıktı.
+ * GOL RADAR AI — olasılık motoru
+ * Poisson dağılımı + Dixon-Coles düşük skor düzeltmesi + canlı (in-play) güncelleme.
+ * Saf fonksiyonlar: ağ/DB/rastgelelik yok → aynı girdi her zaman aynı çıktı.
  */
 
-export const MODEL_VERSION = "poisson-radar-1.2" as const;
+export const MODEL_VERSION = "poisson-radar-2.0";
 
-/** Lig başına maç ortalaması toplam gol (Süper Lig ~2.7) */
 const LEAGUE_AVG_GOALS = 2.68;
-/** Ev sahibi avantajı çarpanları */
 const HOME_ATTACK_BOOST = 1.13;
 const AWAY_ATTACK_DAMPING = 0.93;
-/** Dixon-Coles düşük skor bağımlılık parametresi */
 const RHO = -0.055;
 const MAX_GOALS = 8;
 
 export interface TeamStrength {
   name: string;
+  /** Lig ortalamasına göre gol atma katsayısı (1.0 = ortalama) */
   attack: number;
+  /** Lig ortalamasına göre gol yeme katsayısı (1.0 = ortalama, düşük = iyi savunma) */
   defense: number;
-  form: string;
-  tempo: number;
-  setPiece: number;
-  discipline: number;
+  winRate?: number;
+  rank?: number;
+  played?: number;
+  goalsFor?: number;
+  goalsAgainst?: number;
+  /** W/D/L dizisi → G/B/M (ESPN'den gerçek form) */
+  form?: string;
 }
 
 export interface Scoreline {
@@ -54,20 +56,38 @@ export interface Prediction {
   confidence: number;
   verdict: "MS 1" | "MS X" | "MS 2";
   insight: string;
-  tempoIndex: number;
+}
+
+export interface LiveState {
+  minute: number;
+  homeScore: number;
+  awayScore: number;
+}
+
+export interface LiveAdjustment {
+  minute: number;
+  remainingMinutes: number;
+  homeWin: number;
+  draw: number;
+  awayWin: number;
+  /** Kalan dakikalarda beklenen toplam gol */
+  remainingXg: number;
+  /** Mevcut skora göre canlı üst hatları */
+  lines: { line: number; probability: number }[];
+  nextGoal: number;
+  totalSoFar: number;
+  tempo: number;
 }
 
 const clamp = (value: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, value));
 
-/** Poisson olasılık kütle fonksiyonu */
 export function poisson(k: number, lambda: number): number {
   let factorial = 1;
   for (let i = 2; i <= k; i += 1) factorial *= i;
   return (Math.exp(-lambda) * Math.pow(lambda, k)) / factorial;
 }
 
-/** Dixon-Coles düşük skor düzeltmesi (0-0, 0-1, 1-0, 1-1 hücreleri) */
 function tau(hg: number, ag: number, lambda: number, mu: number): number {
   if (hg === 0 && ag === 0) return 1 - lambda * mu * RHO;
   if (hg === 0 && ag === 1) return 1 + lambda * RHO;
@@ -76,11 +96,10 @@ function tau(hg: number, ag: number, lambda: number, mu: number): number {
   return 1;
 }
 
-/** Beklenen goller: lig ortalaması × hücum gücü × rakibin savunma katsayısı */
-export function expectedGoals(home: TeamStrength, away: TeamStrength): {
-  home: number;
-  away: number;
-} {
+export function expectedGoals(
+  home: TeamStrength,
+  away: TeamStrength,
+): { home: number; away: number } {
   const base = LEAGUE_AVG_GOALS / 2;
   return {
     home: clamp(base * home.attack * away.defense * HOME_ATTACK_BOOST, 0.15, 5.5),
@@ -103,8 +122,7 @@ export function predictMatch(home: TeamStrength, away: TeamStrength): Prediction
   for (let hg = 0; hg <= MAX_GOALS; hg += 1) {
     const row: number[] = [];
     for (let ag = 0; ag <= MAX_GOALS; ag += 1) {
-      const raw =
-        poisson(hg, xg.home) * poisson(ag, xg.away) * tau(hg, ag, xg.home, xg.away);
+      const raw = poisson(hg, xg.home) * poisson(ag, xg.away) * tau(hg, ag, xg.home, xg.away);
       const p = Math.max(raw, 0);
       row.push(p);
 
@@ -134,25 +152,10 @@ export function predictMatch(home: TeamStrength, away: TeamStrength): Prediction
   const rivals = [homeWin, draw, awayWin].filter((p) => p !== maxProb);
   const secondBest = rivals.length > 0 ? Math.max(...rivals) : 0;
   const separation = Math.max(maxProb - secondBest, 0);
-  const confidence = Math.round(
-    clamp(30 + separation * 210 + top.probability * 105, 25, 97),
-  );
+  const confidence = Math.round(clamp(30 + separation * 98 + top.probability * 72, 25, 94));
 
   const verdict: Prediction["verdict"] =
     maxProb === homeWin ? "MS 1" : maxProb === draw ? "MS X" : "MS 2";
-
-  const tempoIndex = Math.round((home.tempo + away.tempo) / 2);
-
-  const insight = buildInsight({
-    home,
-    away,
-    xg,
-    over25,
-    btts,
-    top,
-    verdict,
-    confidence,
-  });
 
   return {
     modelVersion: MODEL_VERSION,
@@ -166,84 +169,142 @@ export function predictMatch(home: TeamStrength, away: TeamStrength): Prediction
     over35: round4(over35 / total),
     btts: round4(btts / total),
     topScoreline: { ...top, probability: round4(top.probability) },
-    topScorelines: sorted.slice(0, 5).map((c) => ({ ...c, probability: round4(c.probability) })),
+    topScorelines: sorted.slice(0, 6).map((cell) => ({ ...cell, probability: round4(cell.probability) })),
     grid: grid.map((row) => row.map((p) => round4(p))),
     confidence,
     verdict,
-    insight,
-    tempoIndex,
+    insight: buildInsight(home, away, xg, over25, btts, top, verdict, confidence),
   };
 }
 
-function buildInsight(input: {
-  home: TeamStrength;
-  away: TeamStrength;
-  xg: { home: number; away: number };
-  over25: number;
-  btts: number;
-  top: Scoreline;
-  verdict: Prediction["verdict"];
-  confidence: number;
-}): string {
-  const { home, away, xg, over25, btts, top, verdict, confidence } = input;
-  const diff = xg.home - xg.away;
+function buildInsight(
+  home: TeamStrength,
+  away: TeamStrength,
+  xg: { home: number; away: number },
+  over25: number,
+  btts: number,
+  top: Scoreline,
+  verdict: Prediction["verdict"],
+  confidence: number,
+): string {
   const parts: string[] = [];
+  const diff = xg.home - xg.away;
 
   parts.push(
-    `Motor ${home.name} için ${round2(xg.home)}, ${away.name} için ${round2(xg.away)} beklenen gol hesapladı; radardaki en olası skor ${top.home}-${top.away}.`,
+    `Model ${home.name} için ${round2(xg.home)}, ${away.name} için ${round2(xg.away)} beklenen gol hesapladı; en olası skor ${top.home}-${top.away}.`,
   );
 
-  if (Math.abs(diff) >= 0.55) {
+  if (Math.abs(diff) >= 0.5) {
     const favored = diff > 0 ? home.name : away.name;
-    parts.push(`${favored} lehine anlamlı bir xG farkı var (${round2(Math.abs(diff))}), bu yüzden model ${verdict} tarafında.`);
+    parts.push(`${favored} lehine ${round2(Math.abs(diff))} gollük xG farkı var, bu yüzden öneri ${verdict}.`);
   } else {
-    parts.push("xG farkı dar olduğu için beraberlik olasılığı göz ardı edilmemeli.");
+    parts.push("xG farkı dar; beraberlik olasılığı göz ardı edilmemeli.");
   }
 
-  if (over25 >= 0.58) {
-    parts.push(`Toplam gol beklentisi yüksek (2.5 üst %${Math.round(over25 * 100)}).`);
-  } else if (over25 <= 0.42) {
-    parts.push(`Düşük skorlu bir maç profili öne çıkıyor (2.5 üst %${Math.round(over25 * 100)}).`);
-  }
+  if (over25 >= 0.58) parts.push(`Gol beklentisi yüksek (2.5 üst %${Math.round(over25 * 100)}).`);
+  else if (over25 <= 0.42) parts.push(`Düşük skor profili öne çıkıyor (2.5 üst %${Math.round(over25 * 100)}).`);
 
-  if (btts >= 0.55) {
-    parts.push(`İki takım da gol bulabilir (KG %${Math.round(btts * 100)}).`);
-  } else {
-    parts.push(`Karşılıklı gol olasılığı sınırlı (KG %${Math.round(btts * 100)}).`);
-  }
+  parts.push(
+    btts >= 0.55
+      ? `İki takım da gol bulabilir (KG %${Math.round(btts * 100)}).`
+      : `Karşılıklı gol olasılığı sınırlı (KG %${Math.round(btts * 100)}).`,
+  );
 
-  parts.push(`Güven skoru ${confidence}/100 — form, tempo ve duran top katsayıları dahil edildi.`);
-
+  parts.push(`Güven ${confidence}/100.`);
   return parts.join(" ");
 }
 
-/** Takım katsayılarından 6 eksenli radar verisi */
+/** Canlı maç: kalan dakikaya göre Poisson'u yeniden çalıştırır */
+export function adjustForLive(prediction: Prediction, state: LiveState): LiveAdjustment {
+  const minute = clamp(state.minute, 0, 95);
+  const remainingMinutes = Math.max(1, 90 - minute);
+  const share = remainingMinutes / 90;
+
+  const lambdaHome = prediction.xgHome * share;
+  const lambdaAway = prediction.xgAway * share;
+
+  const currentDiff = state.homeScore - state.awayScore;
+  const totalSoFar = state.homeScore + state.awayScore;
+
+  let homeWin = 0;
+  let draw = 0;
+  let awayWin = 0;
+  let nextGoal = 0;
+  const finalTotals = new Map<number, number>();
+
+  for (let hAdd = 0; hAdd <= 6; hAdd += 1) {
+    for (let aAdd = 0; aAdd <= 6; aAdd += 1) {
+      const p = poisson(hAdd, lambdaHome) * poisson(aAdd, lambdaAway);
+      const diff = currentDiff + hAdd - aAdd;
+      if (diff > 0) homeWin += p;
+      else if (diff === 0) draw += p;
+      else awayWin += p;
+
+      if (hAdd + aAdd > 0) nextGoal += p;
+      const total = totalSoFar + hAdd + aAdd;
+      finalTotals.set(total, (finalTotals.get(total) ?? 0) + p);
+    }
+  }
+
+  const norm = homeWin + draw + awayWin || 1;
+  const lineValues = [0.5, 1.5, 2.5, 3.5].map((line) => {
+    let over = 0;
+    for (const [total, p] of finalTotals) if (total > line) over += p;
+    return { line, probability: round4(over / norm) };
+  });
+
+  return {
+    minute,
+    remainingMinutes,
+    homeWin: round4(homeWin / norm),
+    draw: round4(draw / norm),
+    awayWin: round4(awayWin / norm),
+    remainingXg: round2(lambdaHome + lambdaAway),
+    lines: lineValues,
+    nextGoal: round4(nextGoal / norm),
+    totalSoFar,
+    tempo: Math.round(clamp((lambdaHome + lambdaAway) * 34 + 30, 20, 96)),
+  };
+}
+
+const clampAxis = (value: number): number => Math.round(clamp(value, 8, 96));
+
+/** Gerçek sezon verisinden 6 eksenli radar */
 export function teamRadar(team: TeamStrength): RadarAxis[] {
-  const formScore = formPoints(team.form);
-  // Katsayılar 0-100 radar ölçeğine yayılır; uçlarda kırpma (doyum) olmaması için
-  // lig gerçekliğindeki aralıklar (hücum 0.9-2.1, savunma 0.6-1.4) baz alınır.
+  const played = team.played ?? 0;
+  const goalsFor = team.goalsFor ?? 0;
+  const goalsAgainst = team.goalsAgainst ?? 0;
+  const winRate = team.winRate ?? 0;
+  const rank = team.rank ?? 10;
+
   return [
-    { key: "attack", label: "Hücum", value: clamp(Math.round((team.attack / 2.1) * 100), 8, 96) },
-    { key: "defense", label: "Savunma", value: clamp(Math.round(((1.45 - team.defense) / 0.9) * 100), 8, 96) },
-    { key: "form", label: "Form", value: clamp(Math.round(formScore), 8, 96) },
-    { key: "tempo", label: "Tempo", value: clamp(Math.round(team.tempo), 8, 96) },
-    { key: "setPiece", label: "Duran Top", value: clamp(Math.round(team.setPiece), 8, 96) },
-    { key: "discipline", label: "Disiplin", value: clamp(Math.round(team.discipline), 8, 96) },
+    { key: "attack", label: "Hücum", value: clampAxis((team.attack / 2) * 100) },
+    { key: "defense", label: "Savunma", value: clampAxis(((1.6 - team.defense) / 1.1) * 100) },
+    { key: "form", label: "Form", value: clampAxis(winRate * 118) },
+    {
+      key: "goals",
+      label: "Gol Ort.",
+      value: clampAxis(played > 0 ? ((goalsFor / played) / 3) * 100 : 45),
+    },
+    {
+      key: "solidity",
+      label: "Sağlamlık",
+      value: clampAxis(played > 0 ? 100 - ((goalsAgainst / played) / 3) * 100 : 45),
+    },
+    { key: "rank", label: "Sıra", value: clampAxis(100 - (rank - 1) * 5) },
   ];
 }
 
-/** Formu puan/100'e çevir: G=95, B=62, M=28 ortalaması */
-export function formPoints(form: string): number {
-  const map: Record<string, number> = { G: 92, B: 58, M: 22 };
-  const chars = form.toUpperCase().split("").filter((c) => c in map);
-  if (chars.length === 0) return 50;
-  const sum = chars.reduce((acc, c) => acc + (map[c] ?? 50), 0);
-  return sum / chars.length;
+export function formToTurkish(form: string): string {
+  return form
+    .toUpperCase()
+    .split("")
+    .map((c) => (c === "W" ? "G" : c === "D" ? "B" : c === "L" ? "M" : ""))
+    .join("");
 }
 
 export function formSequence(form: string): ("G" | "B" | "M")[] {
-  return form
-    .toUpperCase()
+  return formToTurkish(form)
     .split("")
     .filter((c): c is "G" | "B" | "M" => c === "G" || c === "B" || c === "M");
 }

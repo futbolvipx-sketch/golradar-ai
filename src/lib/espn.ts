@@ -1,0 +1,346 @@
+/**
+ * ESPN açık skor API'si — GOL RADAR AI'nın gerçek veri kaynağı.
+ * Anahtar gerekmez; tüm istekler Next.js fetch cache'i üzerinden önbelleklenir.
+ */
+
+export interface EspnLeague {
+  slug: string;
+  name: string;
+  shortName: string;
+  country: string;
+  flag: string;
+  tier: 1 | 2;
+}
+
+export const LEAGUES: EspnLeague[] = [
+  { slug: "eng.1", name: "Premier League", shortName: "Premier Lig", country: "İngiltere", flag: "🏴", tier: 1 },
+  { slug: "esp.1", name: "LaLiga", shortName: "LaLiga", country: "İspanya", flag: "🇪🇸", tier: 1 },
+  { slug: "ger.1", name: "Bundesliga", shortName: "Bundesliga", country: "Almanya", flag: "🇩🇪", tier: 1 },
+  { slug: "ita.1", name: "Serie A", shortName: "Serie A", country: "İtalya", flag: "🇮🇹", tier: 1 },
+  { slug: "fra.1", name: "Ligue 1", shortName: "Ligue 1", country: "Fransa", flag: "🇫🇷", tier: 1 },
+  { slug: "tur.1", name: "Turkish Super Lig", shortName: "Süper Lig", country: "Türkiye", flag: "🇹🇷", tier: 1 },
+  { slug: "ned.1", name: "Eredivisie", shortName: "Eredivisie", country: "Hollanda", flag: "🇳🇱", tier: 1 },
+  { slug: "por.1", name: "Primeira Liga", shortName: "Primeira Liga", country: "Portekiz", flag: "🇵🇹", tier: 1 },
+  { slug: "bel.1", name: "Belgian Pro League", shortName: "Pro League", country: "Belçika", flag: "🇧🇪", tier: 1 },
+  { slug: "sco.1", name: "Scottish Premiership", shortName: "Premiership", country: "İskoçya", flag: "🏴", tier: 1 },
+  { slug: "bra.1", name: "Brasileirão", shortName: "Brasileirão", country: "Brezilya", flag: "🇧🇷", tier: 1 },
+  { slug: "usa.1", name: "MLS", shortName: "MLS", country: "ABD", flag: "🇺🇸", tier: 1 },
+  { slug: "mex.1", name: "Liga MX", shortName: "Liga MX", country: "Meksika", flag: "🇲🇽", tier: 1 },
+  { slug: "eng.2", name: "English Championship", shortName: "Championship", country: "İngiltere", flag: "🏴", tier: 2 },
+  { slug: "ger.2", name: "2. Bundesliga", shortName: "2. Bundesliga", country: "Almanya", flag: "🇩🇪", tier: 2 },
+  { slug: "ita.2", name: "Serie B", shortName: "Serie B", country: "İtalya", flag: "🇮🇹", tier: 2 },
+];
+
+export interface EspnTeam {
+  id: string;
+  name: string;
+  shortName: string;
+  abbreviation: string;
+  logo: string;
+  color: string;
+}
+
+export interface EspnCompetitor {
+  team: EspnTeam;
+  homeAway: "home" | "away";
+  score: string;
+  form: string;
+  winner: boolean;
+}
+
+export interface EspnEvent {
+  id: string;
+  date: string;
+  state: "pre" | "in" | "post";
+  statusDetail: string;
+  clock: string;
+  venue: string;
+  broadcast: string;
+  oddsTotal?: number;
+  home: EspnCompetitor;
+  away: EspnCompetitor;
+  league: EspnLeague;
+}
+
+export interface TeamTableRow {
+  attack: number;
+  defense: number;
+  winRate: number;
+  rank: number;
+  played: number;
+  goalsFor: number;
+  goalsAgainst: number;
+}
+
+export type LeagueTable = Map<string, TeamTableRow>;
+
+const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
+
+async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
+  try {
+    const response = await fetch(url, {
+      headers: { accept: "application/json" },
+      next: { revalidate },
+    });
+    if (!response.ok) return null;
+    return (await response.json()) as T;
+  } catch (error) {
+    console.warn(`[espn] istek başarısız: ${url}`, error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+/** Europe/Istanbul günü — YYYYMMDD */
+export function istanbulDateKey(date: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+  return parts.replaceAll("-", "");
+}
+
+interface RawScoreboard {
+  events?: RawEvent[];
+}
+
+interface RawEvent {
+  id: string;
+  date: string;
+  competitions?: {
+    status?: {
+      displayClock?: string;
+      type?: { state?: string; shortDetail?: string; detail?: string; description?: string };
+    };
+    venue?: { fullName?: string };
+    broadcasts?: { names?: string[] }[];
+    odds?: { overUnder?: number }[];
+    competitors?: {
+      homeAway?: string;
+      score?: string;
+      form?: string;
+      winner?: boolean;
+      team?: {
+        id?: string;
+        displayName?: string;
+        shortDisplayName?: string;
+        abbreviation?: string;
+        logo?: string;
+        color?: string;
+      };
+    }[];
+  }[];
+}
+
+function mapTeam(raw: NonNullable<NonNullable<RawEvent["competitions"]>[number]["competitors"]>[number]): EspnCompetitor {
+  const team = raw.team ?? {};
+  return {
+    team: {
+      id: String(team.id ?? ""),
+      name: team.displayName ?? "Bilinmeyen",
+      shortName: team.shortDisplayName ?? team.abbreviation ?? "?",
+      abbreviation: team.abbreviation ?? "?",
+      logo: team.logo ?? "",
+      color: team.color ? `#${team.color}` : "#3ddc84",
+    },
+    homeAway: raw.homeAway === "away" ? "away" : "home",
+    score: raw.score ?? "0",
+    form: raw.form ?? "",
+    winner: Boolean(raw.winner),
+  };
+}
+
+/** Belirli bir günün fikstürü (tek lig) */
+export async function fetchLeagueEvents(league: EspnLeague, dateKey: string): Promise<EspnEvent[]> {
+  const data = await espnJson<RawScoreboard>(
+    `${ESPN_BASE}/${league.slug}/scoreboard?dates=${dateKey}&limit=100`,
+    120,
+  );
+  if (!data?.events) return [];
+
+  return data.events.flatMap((event) => {
+    const competition = event.competitions?.[0];
+    const competitors = competition?.competitors ?? [];
+    const home = competitors.find((c) => c.homeAway === "home");
+    const away = competitors.find((c) => c.homeAway === "away");
+    if (!home || !away) return [];
+
+    const state =
+      competition?.status?.type?.state === "in"
+        ? "in"
+        : competition?.status?.type?.state === "post"
+          ? "post"
+          : "pre";
+
+    return [
+      {
+        id: event.id,
+        date: event.date,
+        state,
+        statusDetail:
+          competition?.status?.type?.shortDetail ??
+          competition?.status?.type?.detail ??
+          (state === "pre" ? "Başlamadı" : ""),
+        clock: competition?.status?.displayClock ?? "",
+        venue: competition?.venue?.fullName ?? "",
+        broadcast: competition?.broadcasts?.[0]?.names?.[0] ?? "",
+        oddsTotal: competition?.odds?.[0]?.overUnder,
+        home: mapTeam(home),
+        away: mapTeam(away),
+        league,
+      },
+    ];
+  });
+}
+
+interface RawStandings {
+  children?: {
+    standings?: {
+      entries?: {
+        team?: { id?: string; displayName?: string };
+        stats?: { name?: string; value?: number; displayValue?: string }[];
+      }[];
+    };
+  }[];
+}
+
+/** Ligin puan durumundan hücum/savunma katsayıları (lig ortalamasına göre) */
+export async function fetchLeagueTable(league: EspnLeague): Promise<LeagueTable> {
+  const data = await espnJson<RawStandings>(
+    `https://site.api.espn.com/apis/v2/sports/soccer/${league.slug}/standings`,
+    21600,
+  );
+  const entries = data?.children?.[0]?.standings?.entries ?? [];
+  if (entries.length === 0) return new Map();
+
+  const rows = entries.flatMap((entry) => {
+    const stats = new Map((entry.stats ?? []).map((s) => [s.name ?? "", s.value ?? 0]));
+    const played = stats.get("gamesPlayed") ?? 0;
+    if (!entry.team?.id || played < 3) return [];
+    return [
+      {
+        id: String(entry.team.id),
+        played,
+        goalsFor: stats.get("pointsFor") ?? 0,
+        goalsAgainst: stats.get("pointsAgainst") ?? 0,
+        wins: stats.get("wins") ?? 0,
+        rank: Math.round(stats.get("rank") ?? 0),
+      },
+    ];
+  });
+
+  if (rows.length === 0) return new Map();
+
+  const avgFor =
+    rows.reduce((acc, row) => acc + row.goalsFor / row.played, 0) / rows.length;
+  const avgAgainst =
+    rows.reduce((acc, row) => acc + row.goalsAgainst / row.played, 0) / rows.length;
+
+  const table: LeagueTable = new Map();
+  for (const row of rows) {
+    // Küçültme (shrinkage): az maç oynayan takımların uç katsayılarını 1.0'a çeker
+    const weight = row.played / (row.played + 10);
+    const rawAttack = row.goalsFor / row.played / Math.max(avgFor, 0.2);
+    const rawDefense = row.goalsAgainst / row.played / Math.max(avgAgainst, 0.2);
+    table.set(row.id, {
+      attack: clampNumber(1 + (rawAttack - 1) * weight, 0.45, 2.2),
+      defense: clampNumber(1 + (rawDefense - 1) * weight, 0.45, 2.2),
+      winRate: row.wins / row.played,
+      rank: row.rank,
+      played: row.played,
+      goalsFor: row.goalsFor,
+      goalsAgainst: row.goalsAgainst,
+    });
+  }
+  return table;
+}
+
+export interface LiveTeamStats {
+  corners: number | null;
+  shots: number | null;
+  shotsOnTarget: number | null;
+  possession: number | null;
+}
+
+export interface LiveEvent {
+  clock: string;
+  type: string;
+  text: string;
+  teamId: string | null;
+}
+
+export interface MatchSummary {
+  homeStats: LiveTeamStats;
+  awayStats: LiveTeamStats;
+  events: LiveEvent[];
+}
+
+interface RawSummary {
+  boxscore?: {
+    teams?: {
+      team?: { id?: string };
+      statistics?: { name?: string; displayValue?: string }[];
+    }[];
+  };
+  keyEvents?: {
+    clock?: { displayValue?: string };
+    type?: { text?: string };
+    text?: string;
+    team?: { id?: string };
+  }[];
+}
+
+const EMPTY_STATS: LiveTeamStats = {
+  corners: null,
+  shots: null,
+  shotsOnTarget: null,
+  possession: null,
+};
+
+/** Canlı maçlar için korner/şut/olay dökümü (yalnız canlı maçlarda çağrılır) */
+export async function fetchMatchSummary(
+  leagueSlug: string,
+  eventId: string,
+): Promise<MatchSummary | null> {
+  const data = await espnJson<RawSummary>(
+    `${ESPN_BASE}/${leagueSlug}/summary?event=${eventId}`,
+    30,
+  );
+  if (!data) return null;
+
+  const statsFor = (team?: { statistics?: { name?: string; displayValue?: string }[] }): LiveTeamStats => {
+    if (!team?.statistics) return EMPTY_STATS;
+    const map = new Map(team.statistics.map((s) => [s.name ?? "", s.displayValue ?? ""]));
+    const num = (key: string): number | null => {
+      const raw = map.get(key);
+      if (raw === undefined || raw === "") return null;
+      const parsed = Number.parseFloat(raw);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+    return {
+      corners: num("wonCorners"),
+      shots: num("totalShots"),
+      shotsOnTarget: num("shotsOnTarget"),
+      possession: num("possessionPct"),
+    };
+  };
+
+  const teams = data.boxscore?.teams ?? [];
+  const [first, second] = teams;
+
+  return {
+    homeStats: statsFor(first),
+    awayStats: statsFor(second),
+    events: (data.keyEvents ?? []).slice(-8).map((event) => ({
+      clock: event.clock?.displayValue ?? "",
+      type: event.type?.text ?? "",
+      text: event.text ?? "",
+      teamId: event.team?.id ? String(event.team.id) : null,
+    })),
+  };
+}
+
+function clampNumber(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}

@@ -1,35 +1,58 @@
 import { NextResponse } from "next/server";
 
-import { listMatches } from "@/lib/data";
+import { getTodayFeed } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
 
-export async function GET() {
-  const feed = await listMatches();
+/** Günün tüm maçları + model çıktıları (JSON) */
+export async function GET(request: Request) {
+  const url = new URL(request.url);
+  const state = url.searchParams.get("state");
+  const feed = await getTodayFeed();
+
+  const matches = (state === "live" ? feed.matches.filter((m) => m.state === "in") : feed.matches).map(
+    (match) => ({
+      id: match.id,
+      league: { slug: match.league.slug, name: match.league.name, country: match.league.country },
+      kickoff: match.kickoff,
+      state: match.state,
+      minute: match.minute,
+      status: match.statusDetail,
+      venue: match.venue,
+      score: { home: match.home.score, away: match.away.score },
+      home: { id: match.home.id, name: match.home.name, short: match.home.shortName },
+      away: { id: match.away.id, name: match.away.name, short: match.away.shortName },
+      pick: match.pick,
+      signal: match.signal,
+      prediction: {
+        modelVersion: match.prediction.modelVersion,
+        xgHome: match.prediction.xgHome,
+        xgAway: match.prediction.xgAway,
+        homeWin: match.prediction.homeWin,
+        draw: match.prediction.draw,
+        awayWin: match.prediction.awayWin,
+        over25: match.prediction.over25,
+        btts: match.prediction.btts,
+        confidence: match.prediction.confidence,
+        verdict: match.prediction.verdict,
+        topScoreline: match.prediction.topScoreline,
+      },
+      live: match.live,
+      corners: { actual: match.corners, estimate: match.cornerEstimate },
+    }),
+  );
 
   return NextResponse.json(
     {
       ok: true,
       source: feed.source,
+      date: feed.dateKey,
       generatedAt: feed.generatedAt,
-      count: feed.matches.length,
-      matches: feed.matches.map((match) => ({
-        id: match.id,
-        slug: match.slug,
-        league: match.league,
-        week: match.week,
-        kickoff: match.kickoff,
-        status: match.status,
-        venue: match.venue,
-        score:
-          match.status === "scheduled"
-            ? null
-            : { home: match.homeScore, away: match.awayScore },
-        home: { name: match.home.name, shortName: match.home.shortName },
-        away: { name: match.away.name, shortName: match.away.shortName },
-        prediction: match.prediction,
-      })),
+      stats: feed.stats,
+      leagues: feed.leagues,
+      count: matches.length,
+      matches,
     },
     { headers: { "cache-control": "no-store" } },
   );

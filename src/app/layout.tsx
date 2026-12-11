@@ -4,42 +4,37 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "GOL RADAR AI — Futbol maç tahmin motoru",
+    default: "GOL RADAR AI — Günün tüm maçları, gerçek zamanlı analiz",
     template: "%s · GOL RADAR AI",
   },
   description:
-    "Poisson ve Dixon-Coles tabanlı futbol maç tahmin motoru: xG, 1X2 olasılıkları, 2.5 üst/alt, karşılıklı gol ve güven skoru.",
+    "Günün tüm futbol maçlarını ESPN canlı akışından çekip Poisson + Dixon-Coles modeliyle analiz eden radar: canlı sinyaller, xG, 1X2, korner ve güven skoru.",
   applicationName: "GOL RADAR AI",
-  keywords: [
-    "futbol tahmin",
-    "xG",
-    "Poisson modeli",
-    "Süper Lig",
-    "maç olasılık",
-    "GOL RADAR AI",
-  ],
+  keywords: ["futbol tahmin", "canlı sinyal", "xG", "Poisson modeli", "korner", "GOL RADAR AI"],
   openGraph: {
     title: "GOL RADAR AI",
-    description: "Sahadaki olasılıkları radara al.",
+    description: "Günün tüm maçları, gerçek istatistiklerle canlı analiz.",
     type: "website",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#05070d",
+  themeColor: "#040806",
   colorScheme: "dark",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{ children: React.ReactNode }>) {
+const THEME_SCRIPT = `try{var t=localStorage.getItem("golradar-theme");if(t==="light"){document.documentElement.dataset.theme="light"}}catch(e){}`;
+
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="tr">
-      <body>
-        <div className="bg-grid" aria-hidden="true" />
-        <div className="bg-glow" aria-hidden="true" />
-        {children}
-      </body>
+    <html lang="tr" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
+      <body>{children}</body>
     </html>
   );
 }
