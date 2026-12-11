@@ -1,0 +1,34 @@
+# ---------------------------------------------------------------------------
+# GOL RADAR AI — Render Blueprint
+# Kullanım: Render Dashboard > New + > Blueprint > depoyu seç > Deploy
+# Doğrulama: render blueprints validate render.yaml
+# ---------------------------------------------------------------------------
+databases:
+  - name: golradar-db
+    databaseName: app_db
+    user: golradar
+    plan: free
+    region: frankfurt
+    postgresMajorVersion: "17"
+    # NOT: Render'ın ücretsiz PostgreSQL'i 30 gün sonra sona erer.
+
+services:
+  - type: web
+    name: golradar-ai
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: main
+    # drizzle-kit build sırasında gerekmez; şema yayını ayrı adım (bkz. DEPLOY.md).
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22.20.0"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: golradar-db
+          property: connectionString

@@ -1,0 +1,35 @@
+{
+  "name": "golradar-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GOL RADAR AI - Poisson tabanli futbol mac tahmin motoru ve radar paneli",
+  "engines": {
+    "node": ">=20.9.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint",
+    "typecheck": "tsc --noEmit --pretty false",
+    "db:generate": "drizzle-kit generate",
+    "db:push": "drizzle-kit push --force",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:studio": "drizzle-kit studio"
+  },
+  "dependencies": {
+    "drizzle-orm": "0.45.4",
+    "next": "15.5.29",
+    "postgres": "3.4.7",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.10.5",
+    "@types/react": "19.1.8",
+    "@types/react-dom": "19.1.6",
+    "drizzle-kit": "0.31.11",
+    "tsx": "4.20.3",
+    "typescript": "5.9.2"
+  }
+}

@@ -1,0 +1,27 @@
+# Bağımlılıklar
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# Ortam değişkenleri (gerçek sırlar asla commit edilmez)
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Loglar / geçici dosyalar
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+*.pem
+coverage/
+.vercel
+render-cli/
