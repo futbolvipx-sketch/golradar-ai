@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 export default async function TrustedPage() {
   const feed = await getTodayFeed();
-  const trusted = highConfidenceMatches(feed.matches, 55);
+  const trusted = highConfidenceMatches(feed.matches, 52, 0.5);
   const top3 = trusted.slice(0, 3);
   const rest = trusted.slice(3);
 
@@ -41,7 +41,7 @@ export default async function TrustedPage() {
           <div className="empty">
             <h3>Eşiği geçen sinyal yok</h3>
             <p>
-              Bugün güven skoru 55 üzerinde sinyal oluşmadı. Bu, modelin belirsiz gördüğü bir gün —
+              Bugün güven skoru 52 üzerinde ve olasılığı %50'nin üstünde sinyal oluşmadı. Bu, modelin belirsiz gördüğü bir gün —
               zorlama tahmin üretmiyoruz.
             </p>
             <Link className="cta cta-ghost" href="/">

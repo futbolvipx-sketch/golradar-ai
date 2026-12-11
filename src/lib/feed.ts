@@ -173,9 +173,13 @@ export function finishedMatches(matches: AnalyzedMatch[]): AnalyzedMatch[] {
   return matches.filter((m) => m.state === "post").sort((a, b) => Date.parse(b.kickoff) - Date.parse(a.kickoff));
 }
 
-export function highConfidenceMatches(matches: AnalyzedMatch[], threshold = 72): AnalyzedMatch[] {
+export function highConfidenceMatches(
+  matches: AnalyzedMatch[],
+  threshold = 72,
+  minPickProbability = 0.55,
+): AnalyzedMatch[] {
   return [...matches]
-    .filter((m) => m.prediction.confidence >= threshold && m.pick.probability >= 0.55)
+    .filter((m) => m.prediction.confidence >= threshold && m.pick.probability >= minPickProbability)
     .sort((a, b) => b.prediction.confidence - a.prediction.confidence);
 }
 

@@ -196,7 +196,7 @@ function buildInsight(
 
   if (Math.abs(diff) >= 0.5) {
     const favored = diff > 0 ? home.name : away.name;
-    parts.push(`${favored} lehine ${round2(Math.abs(diff))} gollük xG farkı var, bu yüzden öneri ${verdict}.`);
+    parts.push(`${favored} lehine ${round2(Math.abs(diff))} gollük xG farkı var; ${verdict} tarafı önde.`);
   } else {
     parts.push("xG farkı dar; beraberlik olasılığı göz ardı edilmemeli.");
   }
