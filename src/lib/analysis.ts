@@ -23,6 +23,8 @@ type MatchBase = Omit<
   | "odds"
   | "teamStats"
   | "reliability"
+  | "goalScore"
+  | "cornerScore"
   | "marketEdge"
 >;
 
@@ -431,6 +433,8 @@ export function analyzeEvent(
       odds: event.odds ?? null,
       teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
       reliability: signal.score,
+      goalScore: signal.score,
+      cornerScore: signal.score,
       marketEdge: null,
     };
   }
@@ -483,6 +487,21 @@ export function analyzeEvent(
       modelOver: prediction.over25,
       marketOver: event.odds?.over ?? null,
     }),
+    goalScore: goalScore({
+      over15: prediction.over15,
+      over25: prediction.over25,
+      confidence: prediction.confidence,
+      homePlayed: extras?.homeStats?.played ?? 0,
+      awayPlayed: extras?.awayStats?.played ?? 0,
+      modelOver: prediction.over25,
+      marketOver: event.odds?.over ?? null,
+    }),
+    cornerScore: cornerScore({
+      bestLine: cornerPick?.probability ?? 0,
+      expected: cornerExpected,
+      hasTeamStats: Boolean(extras?.homeStats && extras?.awayStats),
+      confidence: prediction.confidence,
+    }),
     marketEdge:
       event.odds && goalRec
         ? Math.round(
@@ -505,6 +524,44 @@ function marketLambda(totalLine: number, overProbability: number): number {
     else high = mid;
   }
   return (low + high) / 2;
+}
+
+/** Gol üstü güveni: 1.5/2.5 yüzdeleri, model güveni, örneklem ve piyasa uzlaşması */
+function goalScore(input: {
+  over15: number;
+  over25: number;
+  confidence: number;
+  homePlayed: number;
+  awayPlayed: number;
+  modelOver: number;
+  marketOver: number | null;
+}): number {
+  const sample = Math.min(1, Math.min(input.homePlayed, input.awayPlayed) / 12);
+  const agreement =
+    input.marketOver === null ? 0.5 : 1 - Math.min(1, Math.abs(input.modelOver - input.marketOver) * 2.5);
+  const raw =
+    input.over15 * 44 +
+    input.over25 * 26 +
+    (input.confidence / 100) * 18 +
+    sample * 7 +
+    agreement * 5;
+  return Math.min(98, Math.max(20, Math.round(raw)));
+}
+
+/** Korner üstü güveni: hat olasılığı, beklenen korner hacmi, gerçek takım verisi */
+function cornerScore(input: {
+  bestLine: number;
+  expected: number;
+  hasTeamStats: boolean;
+  confidence: number;
+}): number {
+  const volume = Math.min(1, Math.max(0, (input.expected - 7) / 4.5));
+  const raw =
+    input.bestLine * 46 +
+    volume * 26 +
+    (input.hasTeamStats ? 14 : 4) +
+    (input.confidence / 100) * 14;
+  return Math.min(98, Math.max(20, Math.round(raw)));
 }
 
 /**

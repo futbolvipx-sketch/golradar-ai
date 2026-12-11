@@ -48,6 +48,8 @@ export async function GET(request: Request) {
       goalSignal: match.goalSignal,
       goalRec: match.goalRec,
       reliability: match.reliability,
+      goalScore: match.goalScore,
+      cornerScore: match.cornerScore,
       odds: match.odds,
       teamStats: match.teamStats,
       marketEdge: match.marketEdge,

@@ -60,6 +60,21 @@ Pro League, Premiership, Brasileirão, MLS, Liga MX + Championship, 2. Bundeslig
 - **Sadeleştirme:** ana sayfa tek akışa indirildi (özet kart → filtre çipleri → gol sinyalleri →
   en yüksek yüzdeler → tüm maçlar), lig bazlı tekrar eden gruplar kaldırıldı.
 
+## v5 · piyasa bazlı ayrı analiz
+
+- **İki üst düzey buton:** `⚽ Gol Üstü · 1.5 / 2.5` ve `🚩 Korner Üstü · 7.5–10.5`.
+  Sekmeler CSS `:has()` ile çalışır (JS gerekmez).
+- **Gol listesi** `goalScore` ile sıralanır: 1.5 üst (%44), 2.5 üst (%26), model güveni (%18),
+  sezon örneklemi (%7), DraftKings oranıyla uzlaşma (%5).
+- **Korner listesi** `cornerScore` ile sıralanır: en iyi üst hat olasılığı (%46), beklenen korner
+  hacmi (%26), gerçek takım korner verisi (%14), model güveni (%14).
+- **Tekrar yok:** korner listesi ilk üçte gol listesindeki maçları kullanmaz
+  (`cornerTopBoard(matches, 3, goalIds)`), sadece yeterli maç kalmazsa tekrar eder.
+- **Bildirim paneli düzeltmesi:** üst çubuk `z-index: 60`, panel `z-index: 95` ve opak arka plan
+  (`#0a1710`) — yazılar artık içeriğin arkasında kalmıyor; panel tipografisi büyütüldü.
+- **Renk tazeleme:** gol vurgusu yeşil→lime, korner vurgusu cyan; kart üstlerinde ince ışık
+  çizgisi, daha derin arka plan gradyanı, daha yüksek kontrast.
+
 ## Komutlar
 
 ```bash

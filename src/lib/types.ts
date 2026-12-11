@@ -82,6 +82,10 @@ export interface AnalyzedMatch {
   teamStats: { home: TeamSeasonStats | null; away: TeamSeasonStats | null } | null;
   /** 0-100 güvenilirlik skoru (örneklem + piyasa uzlaşması dahil) */
   reliability: number;
+  /** 0-100 gol üstü güveni (1.5 / 2.5) */
+  goalScore: number;
+  /** 0-100 korner üstü güveni */
+  cornerScore: number;
   /** Model ile piyasa arasındaki fark (puan) */
   marketEdge: number | null;
 }

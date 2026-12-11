@@ -2,15 +2,16 @@ import Link from "next/link";
 
 import { Crest } from "./Crest";
 import { Gauge } from "./Gauge";
-import { formatKickoffShort, num, pct } from "@/lib/format";
+import { formatKickoffShort, num } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
 interface TopPickCardProps {
   match: AnalyzedMatch;
   rank: number;
+  /** gol: 1.5 / 2.5 üst analizi · korner: korner üst analizi */
+  mode: "gol" | "korner";
 }
 
-/** Yüzde çubuğu satırı */
 function Bar({ label, value, best }: { label: string; value: number; best: boolean }) {
   return (
     <div className={`bar-row ${best ? "is-best" : ""}`}>
@@ -23,32 +24,29 @@ function Bar({ label, value, best }: { label: string; value: number; best: boole
   );
 }
 
-export function TopPickCard({ match, rank }: TopPickCardProps) {
+export function TopPickCard({ match, rank, mode }: TopPickCardProps) {
+  const isGoal = mode === "gol";
+
   const goalLines = [1.5, 2.5, 3.5].map((line) => ({
-    line,
     label: `${line} Üst`,
     value: match.markets.find((market) => market.label === `${line} Üst`)?.probability ?? 0,
   }));
   const fallbackGoal = [...goalLines].sort((a, b) => b.value - a.value)[0] ?? null;
-  const goal = match.goalRec
-    ? { label: match.goalRec.label, probability: match.goalRec.probability }
-    : fallbackGoal
-      ? { label: fallbackGoal.label, probability: fallbackGoal.value }
-      : null;
-  const corner = match.cornerPick;
+  const goalBest = match.goalRec
+    ? { label: match.goalRec.label, value: match.goalRec.probability }
+    : { label: fallbackGoal?.label ?? "—", value: fallbackGoal?.value ?? 0 };
+
   const cornerLines = (match.cornerLines ?? []).filter((line) => [7.5, 8.5, 9.5, 10.5].includes(line.line));
+  const corner = match.cornerPick;
 
-  const homeCorners = match.teamStats?.home
-    ? match.teamStats.home.cornersWon / match.teamStats.home.played
-    : null;
-  const awayConceded = match.teamStats?.away
-    ? match.teamStats.away.cornersLost / match.teamStats.away.played
-    : null;
+  const homeFor = match.teamStats?.home ? match.teamStats.home.cornersWon / match.teamStats.home.played : null;
+  const awayAgainst = match.teamStats?.away ? match.teamStats.away.cornersLost / match.teamStats.away.played : null;
 
-  const tabId = match.id;
+  const score = isGoal ? match.goalScore : match.cornerScore;
+  const scoreLabel = isGoal ? "Gol güveni" : "Korner güveni";
 
   return (
-    <article className="pick-card">
+    <article className={`pick-card ${isGoal ? "is-gol" : "is-korner"}`}>
       <header className="pc-head">
         <span className="pc-rank">{rank}</span>
         <span className="pc-league">
@@ -56,8 +54,8 @@ export function TopPickCard({ match, rank }: TopPickCardProps) {
           <em>{formatKickoffShort(match.kickoff)}</em>
         </span>
         <span className="pc-rel">
-          <Gauge value={match.reliability} size={48} />
-          <span>Güven</span>
+          <Gauge value={score} size={50} />
+          <span>{scoreLabel}</span>
         </span>
       </header>
 
@@ -65,81 +63,65 @@ export function TopPickCard({ match, rank }: TopPickCardProps) {
         <div className="pc-team">
           <Crest logo={match.home.logo} abbreviation={match.home.abbreviation} name={match.home.name} size="lg" />
           <b>{match.home.shortName}</b>
-          <small>xG {num(match.prediction.xgHome, 2)}</small>
+          <small>{isGoal ? `xG ${num(match.prediction.xgHome, 2)}` : homeFor !== null ? `${num(homeFor, 1)} korner` : "—"}</small>
         </div>
         <span className="pc-vs">vs</span>
         <div className="pc-team is-away">
           <Crest logo={match.away.logo} abbreviation={match.away.abbreviation} name={match.away.name} size="lg" />
           <b>{match.away.shortName}</b>
-          <small>xG {num(match.prediction.xgAway, 2)}</small>
+          <small>{isGoal ? `xG ${num(match.prediction.xgAway, 2)}` : awayAgainst !== null ? `${num(awayAgainst, 1)} korner yiyor` : "—"}</small>
         </div>
       </div>
 
-      <div className="tabs">
-        <input className="tab-in" type="radio" id={`gol-${tabId}`} name={`tab-${tabId}`} defaultChecked />
-        <input className="tab-in" type="radio" id={`korner-${tabId}`} name={`tab-${tabId}`} />
-
-        <div className="tab-bar">
-          <label htmlFor={`gol-${tabId}`}>⚽ Gol önerisi</label>
-          <label htmlFor={`korner-${tabId}`}>🚩 Korner önerisi</label>
+      {isGoal ? (
+        <div className="rec-block gol">
+          <div className="rec-line">
+            <span>Gol önerisi</span>
+            <b>{goalBest.label}</b>
+            <em>{Math.round(goalBest.value * 100)}%</em>
+          </div>
+          <div className="bar-list">
+            {goalLines.map((line) => (
+              <Bar key={line.label} label={line.label} value={line.value} best={line.label === goalBest.label} />
+            ))}
+          </div>
+          <p className="rec-note">
+            Toplam xG <b>{num(match.prediction.xgHome + match.prediction.xgAway, 2)}</b> · en olası skor{" "}
+            {match.prediction.topScoreline.home}-{match.prediction.topScoreline.away}
+            {match.odds ? ` · piyasa 2.5 üst %${Math.round(match.odds.over * 100)}` : ""}
+            {match.marketEdge !== null
+              ? ` · model ${match.marketEdge >= 0 ? "+" : ""}${match.marketEdge} puan`
+              : ""}
+          </p>
         </div>
-
-        <div className="tab-pane pane-gol">
-          {goal ? (
-            <>
-              <div className="rec-line">
-                <span>Öneri</span>
-                <b>{goal.label}</b>
-                <em>{Math.round(goal.probability * 100)}%</em>
-              </div>
-              <div className="bar-list">
-                {goalLines.map((line) => (
-                  <Bar key={line.line} label={line.label} value={line.value} best={line.label === goal.label} />
-                ))}
-              </div>
-              <p className="rec-note">
-                En olası skor {match.prediction.topScoreline.home}-{match.prediction.topScoreline.away} ·
-                model güveni {match.prediction.confidence}/100
-                {match.odds ? ` · piyasa 2.5 üst %${Math.round(match.odds.over * 100)}` : ""}
-                {match.marketEdge !== null ? ` · model piyasadan ${match.marketEdge > 0 ? "+" : ""}${match.marketEdge} puan` : ""}
-              </p>
-            </>
-          ) : (
-            <p className="rec-note">Gol önerisi üretilemedi.</p>
-          )}
+      ) : (
+        <div className="rec-block korner">
+          <div className="rec-line">
+            <span>Korner önerisi</span>
+            <b>{corner?.label ?? "—"}</b>
+            <em>{Math.round((corner?.probability ?? 0) * 100)}%</em>
+          </div>
+          <div className="bar-list">
+            {cornerLines.map((line) => (
+              <Bar key={line.line} label={`${line.line} üst`} value={line.probability} best={line.line === corner?.line} />
+            ))}
+          </div>
+          <p className="rec-note">
+            Beklenen korner <b>{num(match.cornerEstimate, 1)}</b>
+            {homeFor !== null ? ` · ${match.home.shortName} ${num(homeFor, 1)} kazanıyor` : ""}
+            {awayAgainst !== null ? ` · ${match.away.shortName} ${num(awayAgainst, 1)} veriyor` : ""}
+          </p>
         </div>
-
-        <div className="tab-pane pane-korner">
-          {corner ? (
-            <>
-              <div className="rec-line is-corner">
-                <span>Öneri</span>
-                <b>{corner.label}</b>
-                <em>{Math.round(corner.probability * 100)}%</em>
-              </div>
-              <div className="bar-list">
-                {cornerLines.map((line) => (
-                  <Bar key={line.line} label={`${line.line} üst`} value={line.probability} best={line.line === corner.line} />
-                ))}
-              </div>
-              <p className="rec-note">
-                Beklenen korner {num(match.cornerEstimate, 1)}
-                {homeCorners !== null ? ` · ${match.home.shortName} maç başına ${num(homeCorners, 1)} korner kazanıyor` : ""}
-                {awayConceded !== null ? ` · ${match.away.shortName} ${num(awayConceded, 1)} korner veriyor` : ""}
-              </p>
-            </>
-          ) : (
-            <p className="rec-note">Korner verisi yok.</p>
-          )}
-        </div>
-      </div>
+      )}
 
       <footer className="pc-foot">
         <Link className="pc-link" href={`/mac/${match.id}`}>
           Detaylı analiz
         </Link>
         <span className="pc-conf">
-          Model güveni {match.prediction.confidence} · 2.5 üst {pct(match.prediction.over25)}
+          {isGoal
+            ? `Model güveni ${match.prediction.confidence} · korner ${corner ? Math.round(corner.probability * 100) : "—"}%`
+            : `Model güveni ${match.prediction.confidence} · gol ${Math.round(goalBest.value * 100)}%`}
         </span>
       </footer>
     </article>

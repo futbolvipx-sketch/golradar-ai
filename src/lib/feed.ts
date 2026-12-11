@@ -281,6 +281,38 @@ export function cornerBoard(matches: AnalyzedMatch[]): AnalyzedMatch[] {
     .sort((a, b) => b.cornerEstimate - a.cornerEstimate);
 }
 
+/** Maç önü gol üstü (1.5 / 2.5) en güvenilir maçlar */
+export function goalBoard(matches: AnalyzedMatch[], limit = 3): AnalyzedMatch[] {
+  return [...matches]
+    .filter((match) => match.state === "pre")
+    .sort(
+      (a, b) =>
+        b.goalScore - a.goalScore ||
+        (b.goalRec?.probability ?? 0) - (a.goalRec?.probability ?? 0),
+    )
+    .slice(0, limit);
+}
+
+/**
+ * Maç önü korner üstü en güvenilir maçlar.
+ * `exclude` verilirse önce farklı maçlar seçilir → aynı maçlar her piyasada tekrar etmez.
+ */
+export function cornerTopBoard(
+  matches: AnalyzedMatch[],
+  limit = 3,
+  exclude: string[] = [],
+): AnalyzedMatch[] {
+  const pool = [...matches]
+    .filter((match) => match.state === "pre" && match.cornerPick !== null)
+    .sort((a, b) => b.cornerScore - a.cornerScore);
+
+  const fresh = pool.filter((match) => !exclude.includes(match.id));
+  if (fresh.length >= limit) return fresh.slice(0, limit);
+
+  const fallback = pool.filter((match) => exclude.includes(match.id)).slice(0, limit - fresh.length);
+  return [...fresh, ...fallback];
+}
+
 /** Maç önü en güvenilir maçlar (gol + korner önerisi birlikte) */
 export function mostReliableUpcoming(matches: AnalyzedMatch[], limit = 3): AnalyzedMatch[] {
   return [...matches]

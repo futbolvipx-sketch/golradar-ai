@@ -1,11 +1,12 @@
 import { BottomNav } from "@/components/BottomNav";
 import { MarketPills } from "@/components/MarketPills";
+import { MarketTabs } from "@/components/MarketTabs";
 import { PickRow } from "@/components/PickRow";
 import { BoltIcon, SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import { TopPickCard } from "@/components/TopPickCard";
-import { cornerBoard, getTodayFeed, goalSignalMatches, mostReliableUpcoming } from "@/lib/feed";
+import { cornerTopBoard, getTodayFeed, goalBoard, goalSignalMatches } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
@@ -22,8 +23,10 @@ function probOf(match: AnalyzedMatch, label: string): number {
 export default async function HomePage({ searchParams }: HomeProps) {
   const { m } = await searchParams;
   const feed = await getTodayFeed();
-  const top = mostReliableUpcoming(feed.matches, 3);
-  const goals = goalSignalMatches(feed.matches);
+
+  const goals = goalBoard(feed.matches, 3);
+  const corners = cornerTopBoard(feed.matches, 3, goals.map((match) => match.id));
+  const signals = goalSignalMatches(feed.matches);
   const active = m === "guvenilir" || m === "1.5" || m === "2.5" || m === "korner" ? m : "tumu";
 
   let filtered: AnalyzedMatch[] = [];
@@ -37,7 +40,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
       .filter((match) => match.state !== "post" && probOf(match, label) > 0)
       .sort((a, b) => probOf(b, label) - probOf(a, label));
   } else if (active === "korner") {
-    filtered = cornerBoard(feed.matches).filter((match) => match.cornerPick !== null);
+    filtered = cornerTopBoard(feed.matches, 12).filter((match) => match.cornerPick !== null);
   }
 
   return (
@@ -46,44 +49,56 @@ export default async function HomePage({ searchParams }: HomeProps) {
 
       <main className="screen">
         {feed.degraded ? (
-          <p className="banner">
-            ESPN akışına şu an ulaşılamıyor. Bağlantı geri geldiğinde liste otomatik dolar.
-          </p>
+          <p className="banner">ESPN akışına şu an ulaşılamıyor. Bağlantı gelince liste otomatik dolar.</p>
         ) : null}
 
         <div className="conf-band">
           <span>
             {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · <b>{feed.stats.live}</b> canlı ·{" "}
-            <b>{goals.length}</b> gol sinyali
+            <b>{signals.length}</b> gol sinyali
           </span>
         </div>
 
-        <section className="section" style={{ marginTop: 4 }}>
-          <SectionHeader title="En Güvenilir 3 Maç" note="maç önü · gol + korner" href="/guvenilir" linkLabel="Tümü" />
-          {top.length === 0 ? (
-            <div className="empty">
-              <h3>Maç önü analiz yok</h3>
-              <p>Bugünün fikstüründe başlamamış maç görünmüyor.</p>
-            </div>
-          ) : (
+        <MarketTabs
+          id="home-tabs"
+          goalPane={
             <div className="stack">
-              {top.map((match, index) => (
-                <TopPickCard key={match.id} match={match} rank={index + 1} />
+              {goals.map((match, index) => (
+                <TopPickCard key={match.id} match={match} rank={index + 1} mode="gol" />
               ))}
             </div>
-          )}
-        </section>
+          }
+          cornerPane={
+            <div className="stack">
+              {corners.map((match, index) => (
+                <TopPickCard key={match.id} match={match} rank={index + 1} mode="korner" />
+              ))}
+            </div>
+          }
+        />
+
+        <p className="tabs-note">
+          Her piyasa için ayrı analiz: gol listesi toplam xG, 1.5/2.5 olasılığı, model güveni ve
+          bahis oranı uzlaşmasıyla; korner listesi gerçek takım korner istatistikleri ve hat
+          olasılıklarıyla sıralanır. İki liste aynı maçı tekrarlamaz.
+        </p>
 
         <section className="section">
-          <SectionHeader title="Gol Sinyali %75+" icon={BoltIcon} note={`${goals.length} maç`} href="/canli" linkLabel="Canlı" />
-          {goals.length === 0 ? (
+          <SectionHeader
+            title="Gol Sinyali %75+"
+            icon={BoltIcon}
+            note={`${signals.length} maç`}
+            href="/canli"
+            linkLabel="Canlı"
+          />
+          {signals.length === 0 ? (
             <div className="empty">
               <h3>%75 üzeri gol sinyali yok</h3>
               <p>Eşiği geçen maç çıktığında burada listelenir.</p>
             </div>
           ) : (
             <div className="stack">
-              {goals.slice(0, 5).map((match, index) => (
+              {signals.slice(0, 5).map((match, index) => (
                 <PickRow
                   key={match.id}
                   match={match}
@@ -145,10 +160,10 @@ export default async function HomePage({ searchParams }: HomeProps) {
       </main>
 
       <p className="disclaimer">
-        <b>Seçim nasıl yapılıyor?</b> Maç önü maçlar; gol önerisi yüzdesi, korner yüzdesi, model
-        güveni, sezon örneklemi (kaç maç oynandı) ve bahis piyasası uzlaşması birlikte
-        puanlanarak sıralanır. Veri: ESPN skor akışı · DraftKings oranları · takım sezon
-        istatistikleri. Kesin sonuç garantisi değildir.
+        <b>Nasıl seçiliyor?</b> Gol üstü puanı: 1.5 üst (%44), 2.5 üst (%26), model güveni (%18),
+        sezon örneklemi (%7), DraftKings oranıyla uzlaşma (%5). Korner puanı: en iyi üst hat
+        olasılığı (%46), beklenen korner hacmi (%26), gerçek takım korner verisi (%14), model güveni
+        (%14). Kesin sonuç garantisi değildir.
       </p>
 
       <BottomNav />
