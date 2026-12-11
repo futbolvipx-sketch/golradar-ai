@@ -101,20 +101,27 @@ function buildLeagueSummary(matches: AnalyzedMatch[]): LeagueSummary[] {
 export async function getTodayFeed(): Promise<TodayFeed> {
   const dateKey = istanbulDateKey();
 
-  const [tables, eventsByLeague] = await Promise.all([
-    Promise.all(
-      LEAGUES.map(async (league) => [league.slug, await fetchLeagueTable(league)] as const),
-    ),
-    Promise.all(
-      LEAGUES.map(async (league) => ({ league, events: await fetchLeagueEvents(league, dateKey) })),
-    ),
-  ]);
-
-  const tableByLeague = new Map<string, LeagueTable>(tables);
+  // ESPN'i boğmamak için ligleri 4'erli gruplar hâlinde tararız
+  const CHUNK = 4;
+  const tableByLeague = new Map<string, LeagueTable>();
   const rawEvents: { event: EspnEvent; table: LeagueTable }[] = [];
-  for (const { league, events } of eventsByLeague) {
-    const table = tableByLeague.get(league.slug) ?? new Map();
-    for (const event of events) rawEvents.push({ event, table });
+
+  for (let i = 0; i < LEAGUES.length; i += CHUNK) {
+    const chunk = LEAGUES.slice(i, i + CHUNK);
+    const results = await Promise.all(
+      chunk.map(async (league) => {
+        const [table, events] = await Promise.all([
+          fetchLeagueTable(league),
+          fetchLeagueEvents(league, dateKey),
+        ]);
+        return { league, table, events };
+      }),
+    );
+
+    for (const { league, table, events } of results) {
+      tableByLeague.set(league.slug, table);
+      for (const event of events) rawEvents.push({ event, table });
+    }
   }
 
   const liveEvents = rawEvents.filter(({ event }) => event.state === "in").slice(0, MAX_LIVE_SUMMARIES);

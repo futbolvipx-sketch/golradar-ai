@@ -102,12 +102,12 @@ export function getEspnDiagnostics(): EspnDiagnostic[] {
 async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
   let lastError = "";
 
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
     try {
       const response = await fetch(url, {
         headers: ESPN_HEADERS,
         next: { revalidate },
-        signal: AbortSignal.timeout(12_000),
+        signal: AbortSignal.timeout(8_000),
       });
 
       const text = await response.text();
@@ -128,7 +128,7 @@ async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
       record({ url, status: null, ok: false, bytes: 0, error: lastError });
     }
 
-    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+    if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 200));
   }
 
   console.warn(`[espn] istek başarısız (${lastError}): ${url}`);
