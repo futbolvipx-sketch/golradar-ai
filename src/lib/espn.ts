@@ -48,6 +48,26 @@ export interface EspnCompetitor {
   winner: boolean;
 }
 
+/** Bahisçi oranlarından çıkarılmış (vig temizlenmiş) piyasa olasılıkları */
+export interface EspnOdds {
+  provider: string;
+  home: number;
+  draw: number;
+  away: number;
+  totalLine: number;
+  over: number;
+  under: number;
+}
+
+/** Takımın sezon istatistikleri (korner/şut) — sports.core.api */
+export interface TeamSeasonStats {
+  played: number;
+  cornersWon: number;
+  cornersLost: number;
+  shots: number;
+  shotsOnTarget: number;
+}
+
 export interface EspnEvent {
   id: string;
   date: string;
@@ -57,6 +77,7 @@ export interface EspnEvent {
   venue: string;
   broadcast: string;
   oddsTotal?: number;
+  odds?: EspnOdds | null;
   home: EspnCompetitor;
   away: EspnCompetitor;
   league: EspnLeague;
@@ -215,6 +236,100 @@ function mapTeam(raw: NonNullable<NonNullable<RawEvent["competitions"]>[number][
   };
 }
 
+/** Amerikan oran → olasılık (vig öncesi) */
+function americanToProb(raw: unknown): number | null {
+  const value = typeof raw === "string" ? Number.parseInt(raw.replace("+", ""), 10) : typeof raw === "number" ? raw : NaN;
+  if (!Number.isFinite(value) || value === 0) return null;
+  return value > 0 ? 100 / (value + 100) : -value / (-value + 100);
+}
+
+function normalizePair(a: number | null, b: number | null): [number, number] | null {
+  if (a === null || b === null) return null;
+  const total = a + b;
+  if (total <= 0) return null;
+  return [a / total, b / total];
+}
+
+function parseOdds(raw: unknown, provider: string | undefined): EspnOdds | null {
+  const odds = raw as
+    | {
+        moneyline?: { home?: { close?: { odds?: unknown } }; draw?: { close?: { odds?: unknown } }; away?: { close?: { odds?: unknown } } };
+        total?: {
+          over?: { close?: { line?: unknown; odds?: unknown } };
+          under?: { close?: { line?: unknown; odds?: unknown } };
+        };
+      }
+    | undefined;
+  if (!odds?.moneyline) return null;
+
+  const homeRaw = americanToProb(odds.moneyline.home?.close?.odds);
+  const drawRaw = americanToProb(odds.moneyline.draw?.close?.odds);
+  const awayRaw = americanToProb(odds.moneyline.away?.close?.odds);
+
+  let home = 0;
+  let draw = 0;
+  let away = 0;
+  if (homeRaw !== null && awayRaw !== null && drawRaw !== null) {
+    const sum = homeRaw + drawRaw + awayRaw;
+    home = homeRaw / sum;
+    draw = drawRaw / sum;
+    away = awayRaw / sum;
+  } else {
+    return null;
+  }
+
+  const overRaw = americanToProb(odds.total?.over?.close?.odds);
+  const underRaw = americanToProb(odds.total?.under?.close?.odds);
+  const pair = normalizePair(overRaw, underRaw);
+  const lineRaw = String(odds.total?.over?.close?.line ?? "");
+  const parsedLine = Number.parseFloat(lineRaw.replace(/[^0-9.]/g, ""));
+
+  return {
+    provider: provider ?? "ESPN",
+    home: Math.round(home * 1000) / 1000,
+    draw: Math.round(draw * 1000) / 1000,
+    away: Math.round(away * 1000) / 1000,
+    totalLine: Number.isFinite(parsedLine) ? parsedLine : 2.5,
+    over: pair ? Math.round(pair[0] * 1000) / 1000 : 0.5,
+    under: pair ? Math.round(pair[1] * 1000) / 1000 : 0.5,
+  };
+}
+
+/** Takım sezon istatistikleri: korner ve şut ortalamaları için */
+export async function fetchTeamStats(
+  leagueSlug: string,
+  teamId: string,
+  year: number,
+): Promise<TeamSeasonStats | null> {
+  const data = await espnJson<{
+    splits?: { categories?: { stats?: { name?: string; value?: number }[] }[] };
+  }>(
+    `https://sports.core.api.espn.com/v2/sports/soccer/leagues/${leagueSlug}/seasons/${year}/types/1/teams/${teamId}/statistics/0`,
+    21600,
+  );
+  const categories = data?.splits?.categories ?? [];
+  if (categories.length === 0) return null;
+
+  const stats = new Map<string, number>();
+  for (const category of categories) {
+    for (const stat of category.stats ?? []) {
+      if (stat.name) stats.set(stat.name, stat.value ?? 0);
+    }
+  }
+
+  const played = Math.max(stats.get("appearances") ?? 0, 0);
+  const cornersWon = stats.get("wonCorners") ?? 0;
+  if (played < 3 || cornersWon <= 0) return null;
+
+  return {
+    played,
+    cornersWon,
+    cornersLost: stats.get("lostCorners") ?? cornersWon,
+    shots: stats.get("totalShots") ?? 0,
+    shotsOnTarget: stats.get("shotsOnTarget") ?? 0,
+  };
+}
+
 /** Belirli bir günün fikstürü (tek lig) */
 export async function fetchLeagueEvents(league: EspnLeague, dateKey: string): Promise<EspnEvent[]> {
   const data = await espnJson<RawScoreboard>(
@@ -250,6 +365,7 @@ export async function fetchLeagueEvents(league: EspnLeague, dateKey: string): Pr
         venue: competition?.venue?.fullName ?? "",
         broadcast: competition?.broadcasts?.[0]?.names?.[0] ?? "",
         oddsTotal: competition?.odds?.[0]?.overUnder,
+        odds: parseOdds(competition?.odds?.[0], (competition?.odds?.[0] as { provider?: { name?: string } })?.provider?.name),
         home: mapTeam(home),
         away: mapTeam(away),
         league,

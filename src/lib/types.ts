@@ -1,4 +1,4 @@
-import type { EspnLeague, LiveEvent, LiveTeamStats } from "./espn";
+import type { EspnLeague, EspnOdds, LiveEvent, LiveTeamStats, TeamSeasonStats } from "./espn";
 import type { LiveAdjustment, Prediction, RadarAxis, TeamStrength } from "./model";
 
 export type MatchState = "pre" | "in" | "post";
@@ -74,6 +74,16 @@ export interface AnalyzedMatch {
   cornerLines: CornerLine[];
   /** Gol sinyali: %75 eşiğini geçen en güvenilir üst hat */
   goalSignal: GoalSignal | null;
+  /** Maç önü gol önerisi (eşik gözetmeden en güvenilir üst hat) */
+  goalRec: GoalSignal | null;
+  /** Piyasa oranlarından çıkarılmış olasılıklar */
+  odds: EspnOdds | null;
+  /** Sezon korner/şut istatistikleri (yalnızca maç önü zenginleştirmede) */
+  teamStats: { home: TeamSeasonStats | null; away: TeamSeasonStats | null } | null;
+  /** 0-100 güvenilirlik skoru (örneklem + piyasa uzlaşması dahil) */
+  reliability: number;
+  /** Model ile piyasa arasındaki fark (puan) */
+  marketEdge: number | null;
 }
 
 export interface AlertItem {

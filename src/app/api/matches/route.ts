@@ -46,6 +46,11 @@ export async function GET(request: Request) {
         overs: match.cornerLines,
       },
       goalSignal: match.goalSignal,
+      goalRec: match.goalRec,
+      reliability: match.reliability,
+      odds: match.odds,
+      teamStats: match.teamStats,
+      marketEdge: match.marketEdge,
       markets: match.markets,
     }),
   );

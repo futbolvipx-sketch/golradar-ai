@@ -4,10 +4,12 @@ import {
   fetchLeagueEvents,
   fetchLeagueTable,
   fetchMatchSummary,
+  fetchTeamStats,
   istanbulDateKey,
   type EspnEvent,
   type LeagueTable,
   type MatchSummary,
+  type TeamSeasonStats,
 } from "./espn";
 import { GOAL_SIGNAL_THRESHOLD } from "./analysis";
 import type { AnalyzedMatch, HeroStats, LeagueSummary, PickResult, TodayFeed } from "./types";
@@ -183,8 +185,46 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     }),
   );
 
+  // Maç önü zenginleştirme: takım sezon istatistikleri (gerçek korner ortalamaları)
+  const MAX_ENRICHED = 20;
+  const preEvents = rawEvents
+    .filter(({ event }) => event.state === "pre")
+    .slice(0, MAX_ENRICHED);
+  const seasonYear = Number(dateKey.slice(0, 4));
+  const teamStats = new Map<string, TeamSeasonStats | null>();
+
+  const ENRICH_CHUNK = 4;
+  for (let i = 0; i < preEvents.length; i += ENRICH_CHUNK) {
+    const chunk = preEvents.slice(i, i + ENRICH_CHUNK);
+    await Promise.all(
+      chunk.flatMap(({ event }) => [
+        (async () => {
+          const key = `${event.league.slug}:${event.home.team.id}`;
+          if (!teamStats.has(key)) {
+            teamStats.set(key, await fetchTeamStats(event.league.slug, event.home.team.id, seasonYear));
+          }
+        })(),
+        (async () => {
+          const key = `${event.league.slug}:${event.away.team.id}`;
+          if (!teamStats.has(key)) {
+            teamStats.set(key, await fetchTeamStats(event.league.slug, event.away.team.id, seasonYear));
+          }
+        })(),
+      ]),
+    );
+  }
+
   const matches = sortMatches(
-    rawEvents.map(({ event, table }) => analyzeEvent(event, table, summaries.get(event.id) ?? null)),
+    rawEvents.map(({ event, table }) => {
+      const extras =
+        event.state === "pre"
+          ? {
+              homeStats: teamStats.get(`${event.league.slug}:${event.home.team.id}`) ?? null,
+              awayStats: teamStats.get(`${event.league.slug}:${event.away.team.id}`) ?? null,
+            }
+          : undefined;
+      return analyzeEvent(event, table, summaries.get(event.id) ?? null, extras);
+    }),
   );
 
   logPicks(matches, dateKey);
@@ -239,6 +279,18 @@ export function cornerBoard(matches: AnalyzedMatch[]): AnalyzedMatch[] {
   return [...matches]
     .filter((m) => m.state !== "post")
     .sort((a, b) => b.cornerEstimate - a.cornerEstimate);
+}
+
+/** Maç önü en güvenilir maçlar (gol + korner önerisi birlikte) */
+export function mostReliableUpcoming(matches: AnalyzedMatch[], limit = 3): AnalyzedMatch[] {
+  return [...matches]
+    .filter((m) => m.state === "pre")
+    .sort(
+      (a, b) =>
+        b.reliability - a.reliability ||
+        (b.goalRec?.probability ?? 0) - (a.goalRec?.probability ?? 0),
+    )
+    .slice(0, limit);
 }
 
 /** Yüzdesi en yüksek öneriler — 1. sıra en yüksek yüzde */

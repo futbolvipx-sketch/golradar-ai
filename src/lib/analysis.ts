@@ -1,4 +1,4 @@
-import type { EspnEvent, LeagueTable, MatchSummary } from "./espn";
+import type { EspnEvent, LeagueTable, MatchSummary, TeamSeasonStats } from "./espn";
 import {
   adjustForLive,
   formToTurkish,
@@ -11,7 +11,19 @@ import type { AnalyzedMatch, CornerLine, GoalSignal, Pick, Signal, TeamView } fr
 
 type MatchBase = Omit<
   AnalyzedMatch,
-  "signal" | "pick" | "cornerEstimate" | "corners" | "markets" | "cornerPick" | "cornerLines" | "goalSignal"
+  | "signal"
+  | "pick"
+  | "cornerEstimate"
+  | "corners"
+  | "markets"
+  | "cornerPick"
+  | "cornerLines"
+  | "goalSignal"
+  | "goalRec"
+  | "odds"
+  | "teamStats"
+  | "reliability"
+  | "marketEdge"
 >;
 
 const NEUTRAL = { attack: 1, defense: 1, winRate: 0.33, rank: 10, played: 0, goalsFor: 0, goalsAgainst: 0 };
@@ -165,7 +177,7 @@ function pickCorner(lines: CornerLine[]): CornerLine | null {
  * Gol sinyali: 1.5 / 2.5 / 3.5 üst hatlarından en güveniliri (%95 üstü bariz sayılır),
  * %75 eşiğinin altındaysa sinyal yok.
  */
-function pickGoalSignal(probabilities: Record<number, number>): GoalSignal | null {
+function bestGoalLine(probabilities: Record<number, number>): GoalSignal | null {
   const candidates = GOAL_LINES.map((line) => ({
     line,
     probability: probabilities[line] ?? 0,
@@ -174,7 +186,6 @@ function pickGoalSignal(probabilities: Record<number, number>): GoalSignal | nul
 
   const best = [...candidates].sort((a, b) => b.probability - a.probability)[0];
   if (!best) return null;
-  if (best.probability < GOAL_SIGNAL_THRESHOLD) return null;
   return { line: best.line, probability: Math.round(best.probability * 1000) / 1000, label: best.label };
 }
 
@@ -281,6 +292,8 @@ function preMatchSignal(
 function cornerEstimate(
   match: MatchBase,
   summary: MatchSummary | null,
+  homeStats?: TeamSeasonStats | null,
+  awayStats?: TeamSeasonStats | null,
 ): number {
   const homeCorners = summary?.homeStats.corners ?? 0;
   const awayCorners = summary?.awayStats.corners ?? 0;
@@ -290,9 +303,22 @@ function cornerEstimate(
     (match.home.strength.attack + match.away.strength.attack) / 2 +
     (2 - (match.home.strength.defense + match.away.strength.defense) / 2) * 0.15;
 
-  const baseline = 8.6 + (strengthFactor - 1) * 3.4;
+  const modelBaseline = 8.6 + (strengthFactor - 1) * 3.4;
 
-  if (match.state === "pre") return Math.round(baseline * 2) / 2;
+  if (match.state === "pre") {
+    // Gerçek sezon korner verisi varsa model tahminiyle harmanlanır
+    if (homeStats && awayStats) {
+      const homeFor = homeStats.cornersWon / homeStats.played;
+      const homeAgainst = homeStats.cornersLost / homeStats.played;
+      const awayFor = awayStats.cornersWon / awayStats.played;
+      const awayAgainst = awayStats.cornersLost / awayStats.played;
+      const fromTeams = (homeFor + awayAgainst) / 2 + (awayFor + homeAgainst) / 2;
+      return Math.round((fromTeams * 0.7 + modelBaseline * 0.3) * 2) / 2;
+    }
+    return Math.round(modelBaseline * 2) / 2;
+  }
+
+  const baseline = modelBaseline;
 
   const minute = Math.max(5, match.minute ?? 45);
   const expectedRemaining = (baseline * (90 - minute)) / 90;
@@ -303,6 +329,7 @@ export function analyzeEvent(
   event: EspnEvent,
   table: LeagueTable,
   summary: MatchSummary | null,
+  extras?: { homeStats?: TeamSeasonStats | null; awayStats?: TeamSeasonStats | null },
 ): AnalyzedMatch {
   const minute =
     event.state === "in" ? minutesFromDetail(event.statusDetail, event.clock) : event.state === "post" ? 90 : null;
@@ -336,6 +363,8 @@ export function analyzeEvent(
       events: summary?.events ?? [],
     },
     summary,
+    extras?.homeStats ?? null,
+    extras?.awayStats ?? null,
   );
 
   const base = {
@@ -397,11 +426,21 @@ export function analyzeEvent(
       markets,
       cornerLines,
       cornerPick,
-      goalSignal: pickGoalSignal(goalProbabilities),
+      goalSignal: null,
+      goalRec: bestGoalLine(goalProbabilities),
+      odds: event.odds ?? null,
+      teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
+      reliability: signal.score,
+      marketEdge: null,
     };
   }
 
   const pick = preMatchPick(prediction, event);
+  const goalRec = bestGoalLine({
+    1.5: prediction.over15,
+    2.5: prediction.over25,
+    3.5: prediction.over35,
+  });
   const goalProbabilities = {
     1.5: prediction.over15,
     2.5: prediction.over25,
@@ -431,8 +470,66 @@ export function analyzeEvent(
     markets,
     cornerLines,
     cornerPick,
-    goalSignal: pickGoalSignal(goalProbabilities),
+    goalSignal: goalRec && goalRec.probability >= GOAL_SIGNAL_THRESHOLD ? goalRec : null,
+    goalRec,
+    odds: event.odds ?? null,
+    teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
+    reliability: reliabilityScore({
+      goalProbability: goalRec?.probability ?? 0,
+      cornerProbability: cornerPick?.probability ?? 0,
+      confidence: prediction.confidence,
+      homePlayed: extras?.homeStats?.played ?? 0,
+      awayPlayed: extras?.awayStats?.played ?? 0,
+      modelOver: prediction.over25,
+      marketOver: event.odds?.over ?? null,
+    }),
+    marketEdge:
+      event.odds && goalRec
+        ? Math.round(
+            (goalRec.probability -
+              poissonOver(marketLambda(event.odds.totalLine, event.odds.over), goalRec.line)) *
+              100,
+          )
+        : null,
   };
+}
+
+/** Piyasa olasılığından toplam gol beklentisi (lambda) çıkarımı */
+function marketLambda(totalLine: number, overProbability: number): number {
+  if (overProbability <= 0.02 || overProbability >= 0.98) return 2.6;
+  let low = 0.3;
+  let high = 6.5;
+  for (let i = 0; i < 24; i += 1) {
+    const mid = (low + high) / 2;
+    if (poissonOver(mid, totalLine) < overProbability) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
+}
+
+/**
+ * Güvenilirlik: gol önerisi yüzdesi, korner yüzdesi, model güveni, örneklem büyüklüğü
+ * ve modelin piyasa ile uzlaşması birlikte değerlendirilir.
+ */
+function reliabilityScore(input: {
+  goalProbability: number;
+  cornerProbability: number;
+  confidence: number;
+  homePlayed: number;
+  awayPlayed: number;
+  modelOver: number;
+  marketOver: number | null;
+}): number {
+  const sample = Math.min(1, Math.min(input.homePlayed, input.awayPlayed) / 12);
+  const agreement =
+    input.marketOver === null ? 0.5 : 1 - Math.min(1, Math.abs(input.modelOver - input.marketOver) * 2.5);
+  const raw =
+    input.goalProbability * 42 +
+    input.cornerProbability * 18 +
+    (input.confidence / 100) * 26 +
+    sample * 8 +
+    agreement * 6;
+  return Math.min(99, Math.max(20, Math.round(raw)));
 }
 
 function clampScore(value: number, min: number, max: number): number {
