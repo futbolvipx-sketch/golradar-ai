@@ -2320,3 +2320,32 @@ body {
 .mkt-chip.is-active {
   box-shadow: 0 14px 26px -18px rgba(62, 224, 122, 0.9);
 }
+
+/* --- v6: canlı kart sadece gerçek istatistik --- */
+.live-facts {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 10px 0 2px;
+}
+.live-facts span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: rgba(6, 16, 11, 0.66);
+  font-size: 0.62rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+  text-align: center;
+}
+.live-facts b {
+  font-family: var(--mono);
+  font-size: 0.92rem;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink);
+}

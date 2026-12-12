@@ -6,7 +6,7 @@ import { BoltIcon, SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import { TopPickCard } from "@/components/TopPickCard";
-import { cornerTopBoard, getTodayFeed, goalBoard, goalSignalMatches, liveMatches } from "@/lib/feed";
+import { cornerTopBoard, getTodayFeed, goalBoard, liveMatches } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
@@ -27,7 +27,6 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const live = liveMatches(feed.matches);
   const goals = goalBoard(feed.matches, 3);
   const corners = cornerTopBoard(feed.matches, 3, goals.map((match) => match.id));
-  const signals = goalSignalMatches(feed.matches);
   const active = m === "guvenilir" || m === "1.5" || m === "2.5" || m === "korner" ? m : "tumu";
 
   let filtered: AnalyzedMatch[] = [];
@@ -56,7 +55,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
         <div className="conf-band">
           <span>
             {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · <b>{feed.stats.live}</b> canlı ·{" "}
-            <b>{signals.length}</b> gol sinyali
+            <b>{goals.length ? "3" : "0"}</b> güvenilir maç
           </span>
         </div>
 
@@ -96,38 +95,10 @@ export default async function HomePage({ searchParams }: HomeProps) {
         />
 
         <p className="tabs-note">
-          Her piyasa için ayrı analiz: gol listesi toplam xG, 1.5/2.5 olasılığı, model güveni ve
-          bahis oranı uzlaşmasıyla; korner listesi gerçek takım korner istatistikleri ve hat
-          olasılıklarıyla sıralanır. İki liste aynı maçı tekrarlamaz.
+          İki liste de yalnızca bugün oynanan maçlardan seçilir ve üç maçla sınırlıdır. Gol: en
+          güvenilir <b>1.5 / 2.5 üst</b>. Korner: en güvenilir <b>korner üst</b> hattı. Listeler aynı
+          maçı tekrarlamaz.
         </p>
-
-        <section className="section">
-          <SectionHeader
-            title="Gol Sinyali %75+"
-            icon={BoltIcon}
-            note={`${signals.length} maç`}
-            href="/canli"
-            linkLabel="Canlı"
-          />
-          {signals.length === 0 ? (
-            <div className="empty">
-              <h3>%75 üzeri gol sinyali yok</h3>
-              <p>Eşiği geçen maç çıktığında burada listelenir.</p>
-            </div>
-          ) : (
-            <div className="stack">
-              {signals.slice(0, 5).map((match, index) => (
-                <PickRow
-                  key={match.id}
-                  match={match}
-                  rank={index + 1}
-                  label={match.goalSignal?.label ?? "Gol"}
-                  probability={match.goalSignal?.probability ?? 0}
-                />
-              ))}
-            </div>
-          )}
-        </section>
 
         <MarketPills active={active} />
 

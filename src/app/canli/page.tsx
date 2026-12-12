@@ -7,7 +7,7 @@ import { PickRow } from "@/components/PickRow";
 import { BoltIcon, SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
-import { getTodayFeed, goalSignalMatches, liveMatches, strongestSignals, upcomingMatches } from "@/lib/feed";
+import { getTodayFeed, liveMatches, strongestSignals, upcomingMatches } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,6 @@ export default async function LivePage() {
   const live = liveMatches(feed.matches);
   const nextUp = upcomingMatches(feed.matches).slice(0, 6);
   const fallbackSignals = strongestSignals(feed.matches, 5);
-  const goals = goalSignalMatches(feed.matches).slice(0, 5);
 
   return (
     <div className="app">
@@ -56,23 +55,6 @@ export default async function LivePage() {
             ))}
           </div>
         )}
-
-        {goals.length > 0 ? (
-          <section className="section">
-            <SectionHeader title="Gol sinyali %75+" icon={BoltIcon} note={`${goals.length} maç`} />
-            <div className="stack">
-              {goals.map((match, index) => (
-                <PickRow
-                  key={match.id}
-                  match={match}
-                  rank={index + 1}
-                  label={match.goalSignal?.label ?? "Gol"}
-                  probability={match.goalSignal?.probability ?? 0}
-                />
-              ))}
-            </div>
-          </section>
-        ) : null}
 
         <section className="section">
           <SectionHeader title="Ön sinyaller" icon={BoltIcon} href="/guvenilir" linkLabel="Güvenilir" />

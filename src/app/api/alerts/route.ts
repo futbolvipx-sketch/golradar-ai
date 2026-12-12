@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { GOAL_SIGNAL_THRESHOLD, getTodayFeed, goalSignalMatches } from "@/lib/feed";
+import { GOAL_SIGNAL_THRESHOLD, getTodayFeed } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -11,7 +11,13 @@ export const revalidate = 0;
  */
 export async function GET() {
   const feed = await getTodayFeed();
-  const matches = goalSignalMatches(feed.matches);
+  // Canlı sinyal yok: yalnızca bugünün maç önü 1.5 / 2.5 üst önerileri (%75+)
+  const matches = feed.matches
+    .filter(
+      (match) =>
+        match.state === "pre" && match.goalRec !== null && match.goalRec.probability >= GOAL_SIGNAL_THRESHOLD,
+    )
+    .sort((a, b) => (b.goalRec?.probability ?? 0) - (a.goalRec?.probability ?? 0));
 
   return NextResponse.json(
     {
@@ -23,8 +29,8 @@ export async function GET() {
         home: match.home.shortName,
         away: match.away.shortName,
         league: `${match.league.flag} ${match.league.shortName}`,
-        label: match.goalSignal?.label ?? "",
-        probability: match.goalSignal?.probability ?? 0,
+        label: match.goalRec?.label ?? "",
+        probability: match.goalRec?.probability ?? 0,
         minute: match.minute,
         state: match.state,
         kickoff: match.kickoff,

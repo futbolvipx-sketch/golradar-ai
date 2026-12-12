@@ -158,6 +158,8 @@ function poissonOver(lambda: number, line: number): number {
 
 const CORNER_LINES = [7.5, 8.5, 9.5, 10.5, 11.5];
 const GOAL_LINES = [1.5, 2.5, 3.5];
+/** Öneri olarak sunulan gol hatları — sadece 1.5 ve 2.5 üst */
+const GOAL_REC_LINES = [1.5, 2.5];
 
 function buildCornerLines(expected: number): CornerLine[] {
   return CORNER_LINES.map((line) => ({
@@ -180,7 +182,7 @@ function pickCorner(lines: CornerLine[]): CornerLine | null {
  * %75 eşiğinin altındaysa sinyal yok.
  */
 function bestGoalLine(probabilities: Record<number, number>): GoalSignal | null {
-  const candidates = GOAL_LINES.map((line) => ({
+  const candidates = GOAL_REC_LINES.map((line) => ({
     line,
     probability: probabilities[line] ?? 0,
     label: `${line} Üst`,

@@ -177,8 +177,25 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     fetchAllEvents(previousDayKey(dateKey)),
   ]);
 
+  // Gün sınırı: gece yarısını geçen maçlar için dün de çekilir ama
+  // yalnızca BUGÜN (Istanbul) oynanan maçlar listeye girer.
+  const dayOf = (iso: string): string => {
+    const digits = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Istanbul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    })
+      .format(new Date(iso))
+      .replaceAll("-", "");
+    return digits;
+  };
+
   const byId = new Map<string, EspnEvent>();
-  for (const event of [...previousEvents, ...todayEvents]) byId.set(event.id, event);
+  for (const event of [...previousEvents, ...todayEvents]) {
+    if (dayOf(event.date) !== dateKey) continue;
+    byId.set(event.id, event);
+  }
   const events = [...byId.values()];
 
   // Puan durumu yalnızca bugün maçı olan ligler için (en fazla 14 lig, 4'erli gruplar)

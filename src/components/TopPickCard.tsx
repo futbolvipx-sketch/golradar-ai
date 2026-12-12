@@ -27,7 +27,7 @@ function Bar({ label, value, best }: { label: string; value: number; best: boole
 export function TopPickCard({ match, rank, mode }: TopPickCardProps) {
   const isGoal = mode === "gol";
 
-  const goalLines = [1.5, 2.5, 3.5].map((line) => ({
+  const goalLines = [1.5, 2.5].map((line) => ({
     label: `${line} Üst`,
     value: match.markets.find((market) => market.label === `${line} Üst`)?.probability ?? 0,
   }));
