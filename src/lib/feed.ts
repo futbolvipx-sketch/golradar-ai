@@ -414,6 +414,80 @@ export function goalLineBoard(
   return [...fresh, ...pool.filter((match) => exclude.includes(match.id))].slice(0, limit);
 }
 
+export interface FirstHalfRow {
+  match: AnalyzedMatch;
+  probability: number;
+  lambda: number;
+  reasons: string[];
+}
+
+/**
+ * İlk yarıda gol olma ihtimali en yüksek maç önü maçlar (yüzdeye göre azalan).
+ * Her satır için modelin gerekçeleri de üretilir.
+ */
+export function firstHalfBoard(matches: AnalyzedMatch[], limit = 20): FirstHalfRow[] {
+  return [...matches]
+    .filter((match) => match.state === "pre")
+    .sort(
+      (a, b) =>
+        b.firstHalf.probability - a.firstHalf.probability ||
+        b.prediction.xgHome + b.prediction.xgAway - (a.prediction.xgHome + a.prediction.xgAway),
+    )
+    .slice(0, limit)
+    .map((match) => {
+      const totalXg = match.prediction.xgHome + match.prediction.xgAway;
+      const p15 = Math.round(match.goalProb.over15 * 100);
+      const p25 = Math.round(match.goalProb.over25 * 100);
+      const reasons: string[] = [
+        `Toplam gol beklentisi ${totalXg.toFixed(2)} gol; bunun ${match.firstHalf.lambda.toFixed(
+          2,
+        )} gollük kısmı ilk yarıya düşüyor → ilk yarıda gol gelmemesi ihtimali sadece ${Math.round(
+          (1 - match.firstHalf.probability) * 100,
+        )}%.`,
+        `Maç geneli hatlar: 1.5 üst %${p15}, 2.5 üst %${p25} — ilk yarı golü bunların öncü göstergesi.`,
+        `xG dağılımı: ${match.home.shortName} ${match.prediction.xgHome.toFixed(2)} · ${
+          match.away.shortName
+        } ${match.prediction.xgAway.toFixed(2)} — form (eski→yeni): ${
+          match.home.strength.form || "—"
+        } / ${match.away.strength.form || "—"}.`,
+      ];
+
+      if (match.odds) {
+        reasons.push(
+          `${match.odds.provider} piyasası toplam ${match.odds.totalLine} çizgisinde üst tarafı %${Math.round(
+            match.odds.over * 100,
+          )} görüyor.`,
+        );
+      }
+
+      const ranks = [match.home.strength.rank, match.away.strength.rank].filter(
+        (rank): rank is number => typeof rank === "number" && rank > 0,
+      );
+      if (ranks.length === 2 && Math.min(...ranks) <= 6) {
+        reasons.push(
+          `Lig sıralaması: ${match.home.shortName} ${match.home.strength.rank}. · ${match.away.shortName} ${match.away.strength.rank}. — üst sıra takımları erken gol bulma eğiliminde.`,
+        );
+      }
+
+      if (match.teamStats?.home && match.teamStats?.away) {
+        const homeShots = match.teamStats.home.shots / Math.max(1, match.teamStats.home.played);
+        const awayShots = match.teamStats.away.shots / Math.max(1, match.teamStats.away.played);
+        reasons.push(
+          `Maç başına şut: ${match.home.shortName} ${homeShots.toFixed(1)} · ${match.away.shortName} ${awayShots.toFixed(
+            1,
+          )} — yüksek şut hacmi ilk yarı golünü destekliyor.`,
+        );
+      }
+
+      return {
+        match,
+        probability: match.firstHalf.probability,
+        lambda: match.firstHalf.lambda,
+        reasons,
+      };
+    });
+}
+
 /** Maç önü en güvenilir maçlar (gol + korner önerisi birlikte) */
 export function mostReliableUpcoming(matches: AnalyzedMatch[], limit = 3): AnalyzedMatch[] {
   return [...matches]

@@ -21,6 +21,7 @@ type MatchBase = Omit<
   | "goalSignal"
   | "goalRec"
   | "goalProb"
+  | "firstHalf"
   | "odds"
   | "teamStats"
   | "reliability"
@@ -230,7 +231,7 @@ function lambdaFromOver(overProbability: number, line: number): number {
 function calibrateGoals(
   prediction: Prediction,
   odds: EspnOdds | null,
-): { over15: number; over25: number; over35: number; marketWeight: number } {
+): { over15: number; over25: number; over35: number; marketWeight: number; lambda: number } {
   const modelLambda = lambdaFromOver(prediction.over25, 2.5);
   if (!odds || !Number.isFinite(odds.over) || odds.over <= 0.02 || odds.over >= 0.98) {
     return {
@@ -238,6 +239,7 @@ function calibrateGoals(
       over25: prediction.over25,
       over35: prediction.over35,
       marketWeight: 0,
+      lambda: modelLambda,
     };
   }
   const marketLam = marketLambda(odds.totalLine, odds.over);
@@ -247,6 +249,21 @@ function calibrateGoals(
     over25: poissonOver(lambda, 2.5),
     over35: poissonOver(lambda, 3.5),
     marketWeight: 0.32,
+    lambda,
+  };
+}
+
+/**
+ * İlk yarı gol beklentisi: gollerin yaklaşık %46'sı ilk yarıda atılır.
+ * `P(ilk yarıda en az 1 gol) = 1 - e^(-lambda_1y)`.
+ */
+const FIRST_HALF_SHARE = 0.46;
+
+function firstHalfGoal(matchLambda: number): { probability: number; lambda: number } {
+  const halfLambda = Math.max(0.15, matchLambda * FIRST_HALF_SHARE);
+  return {
+    probability: Math.min(0.97, Math.max(0.12, 1 - Math.exp(-halfLambda))),
+    lambda: Math.round(halfLambda * 100) / 100,
   };
 }
 
@@ -496,6 +513,7 @@ export function analyzeEvent(
       goalSignal: null,
       goalRec: bestGoalLine(goalProbabilities),
       goalProb: { over15: goalProbabilities[1.5] ?? 0, over25: goalProbabilities[2.5] ?? 0 },
+      firstHalf: firstHalfGoal(lambdaFromOver(goalProbabilities[2.5] ?? 0.5, 2.5)),
       odds: event.odds ?? null,
       teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
       reliability: signal.score,
@@ -517,6 +535,7 @@ export function analyzeEvent(
     2.5: calibrated.over25,
     3.5: calibrated.over35,
   };
+  const firstHalf = firstHalfGoal(calibrated.lambda);
   const markets: Pick[] = [
     { market: "1X2", label: `MS 1 · ${home.shortName}`, probability: prediction.homeWin, confidence: prediction.confidence },
     { market: "1X2", label: "MS X", probability: prediction.draw, confidence: prediction.confidence },
@@ -544,6 +563,7 @@ export function analyzeEvent(
     goalSignal: goalRec && goalRec.probability >= GOAL_SIGNAL_THRESHOLD ? goalRec : null,
     goalRec,
     goalProb: { over15: calibrated.over15, over25: calibrated.over25 },
+    firstHalf,
     odds: event.odds ?? null,
     teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
     reliability: reliabilityScore({

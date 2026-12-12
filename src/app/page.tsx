@@ -98,6 +98,19 @@ export default async function HomePage() {
 
         <MarketSwitcher panes={panes} />
 
+        <Link className="fh-cta" href="/ilk-yari">
+          <span className="fh-cta-icon" aria-hidden="true">
+            ⏱
+          </span>
+          <span className="fh-cta-body">
+            <b>İlk yarıda gol olma ihtimali</b>
+            <em>En yüksek yüzdeli maçlar · gerekçeleriyle</em>
+          </span>
+          <span className="eh-arrow" aria-hidden="true">
+            →
+          </span>
+        </Link>
+
         <p className="tabs-note">
           Her düğme ayrı hesap: <b>1.5 üst</b>, <b>2.5 üst</b> ve <b>korner üst</b>. Korner listesi,
           gol listelerindeki maçları tekrarlamaz. Yalnızca bugünün, henüz başlamamış maçları

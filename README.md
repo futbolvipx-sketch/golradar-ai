@@ -119,6 +119,14 @@ ligleri ve kupalar dahil her canlı maç listede.
   seçimi %80 olasılığa kalibre edilir. `/basar` sayfasında günün gerçek skorlarıyla model karnesi.
 - Takip listesi (`/takip`, localStorage kayıtları) silindi.
 
+## v9 · İlk yarı gol sayfası
+
+- Yeni rota `/ilk-yari`: maç önü **ilk yarıda en az 1 gol** ihtimali, yüksekten aşağıya sıralı.
+- Olasılık: harmanlanmış toplam gol beklentisi (λ) × **0.46** (gollerin ilk yarı payı) →
+  `P = 1 - e^(-λ/2)`. Her maç için gerekçeler: xG dağılımı, form, 1.5/2.5 hatları, piyasa
+  toplam çizgisi, lig sıralaması, maç başına şut.
+- Ana sayfada kısayol kutusu, alt menüde **İY Gol** sekmesi.
+
 ## Komutlar
 
 ```bash

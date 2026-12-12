@@ -2735,3 +2735,147 @@ body {
 [data-theme="light"] .alert-panel {
   background: var(--card-solid);
 }
+
+/* --- ilk yarı gol sayfası --- */
+.fh-card {
+  padding: 13px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(168deg, var(--card-hi), var(--card-solid));
+  box-shadow: var(--shadow);
+}
+.fh-card.is-hot {
+  border-color: var(--chip-1-line);
+}
+.fh-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fh-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.fh-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+.fh-sub {
+  font-size: 0.66rem;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+}
+.fh-pct {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex: none;
+}
+.fh-pct b {
+  font-size: 1.28rem;
+  line-height: 1.05;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+.fh-card.is-hot .fh-pct b {
+  color: var(--red);
+}
+.fh-pct em {
+  font-style: normal;
+  font-size: 0.58rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+.fh-track {
+  height: 5px;
+  margin: 9px 0 7px;
+  border-radius: 999px;
+  background: var(--chip-1);
+  overflow: hidden;
+}
+.fh-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--green-2), var(--green));
+}
+.fh-card.is-hot .fh-track i {
+  background: linear-gradient(90deg, var(--red), var(--amber));
+}
+.fh-lambda {
+  margin: 0 0 8px;
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+.fh-lambda b {
+  color: var(--ink);
+}
+.fh-reasons {
+  margin: 0 0 8px;
+  padding: 0 0 0 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.fh-reasons li {
+  font-size: 0.72rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.fh-reasons li::marker {
+  color: var(--green);
+}
+.fh-card .pc-link {
+  font-size: 0.72rem;
+}
+
+/* --- ilk yarı kısayol kutusu --- */
+.fh-cta {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--chip-1-line);
+  background: linear-gradient(150deg, var(--chip-1), transparent);
+}
+.fh-cta-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  background: var(--card-solid);
+  border: 1px solid var(--line);
+  font-size: 1rem;
+  flex: none;
+}
+.fh-cta-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.fh-cta-body b {
+  font-size: 0.82rem;
+  color: var(--ink);
+}
+.fh-cta-body em {
+  font-style: normal;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+.eh-arrow {
+  margin-left: auto;
+  color: var(--green);
+  font-weight: 800;
+}

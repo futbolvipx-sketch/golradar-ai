@@ -39,6 +39,17 @@ const ITEMS = [
     ),
   },
   {
+    href: "/ilk-yari",
+    label: "İY Gol",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path d="M12 3.5v8.5H20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      </>
+    ),
+  },
+  {
     href: "/basar",
     label: "Başarı",
     icon: (
