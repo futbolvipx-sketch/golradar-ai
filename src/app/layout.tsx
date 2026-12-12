@@ -4,16 +4,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "GOL RADAR AI — Günün tüm maçları, gerçek zamanlı analiz",
+    default: "GOL RADAR AI — Maç önü gol (1.5/2.5 üst) ve korner üstü analizi",
     template: "%s · GOL RADAR AI",
   },
   description:
-    "Günün tüm futbol maçlarını ESPN canlı akışından çekip Poisson + Dixon-Coles modeliyle analiz eden radar: canlı sinyaller, xG, 1X2, korner ve güven skoru.",
+    "Günün maç önü fikstürü ESPN verisiyle analiz edilir: en güvenilir 1.5 / 2.5 gol üstü ve korner üstü önerileri, gerekçeleriyle birlikte.",
   applicationName: "GOL RADAR AI",
-  keywords: ["futbol tahmin", "canlı sinyal", "xG", "Poisson modeli", "korner", "GOL RADAR AI"],
+  keywords: ["futbol tahmin", "maç önü analiz", "gol üstü", "korner", "xG", "GOL RADAR AI"],
   openGraph: {
     title: "GOL RADAR AI",
-    description: "Günün tüm maçları, gerçek istatistiklerle canlı analiz.",
+    description: "Günün maç önü fikstürü: en güvenilir 1.5/2.5 gol üstü ve korner üstü önerileri.",
     type: "website",
   },
 };

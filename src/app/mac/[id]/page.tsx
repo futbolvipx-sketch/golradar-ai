@@ -56,15 +56,15 @@ export default async function MatchPage({ params }: PageProps) {
 
   return (
     <div className="app">
-      <TopBar liveCount={feed.stats.live} />
+      <TopBar preCount={feed.stats.upcoming} />
 
       <main className="screen">
         <div className="tabs-pills">
           <Link className="pill-link" href="/">
             ← Tüm maçlar
           </Link>
-          <Link className="pill-link" href="/canli">
-            Canlı radar
+          <Link className="pill-link" href="/guvenilir">
+            Maç önü analiz
           </Link>
           <Link className="pill-link is-active" href={`/mac/${match.id}`}>
             {match.league.shortName}
@@ -367,7 +367,7 @@ export default async function MatchPage({ params }: PageProps) {
           </div>
         </section>
 
-        <SectionHeader title="Bugünün diğer sinyalleri" href="/canli" linkLabel="Canlı radar" />
+        <SectionHeader title="Bugünün diğer maçları" href="/" linkLabel="Tümü" />
       </main>
 
       <p className="disclaimer">

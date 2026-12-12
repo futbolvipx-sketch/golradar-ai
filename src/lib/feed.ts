@@ -229,14 +229,8 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     table: tableByLeague.get(event.league.slug) ?? emptyTable,
   }));
 
-  const liveEvents = rawEvents.filter(({ event }) => event.state === "in").slice(0, MAX_LIVE_SUMMARIES);
+  // Canlı maç kalmadığı için canlı özet (şut/korner) çekilmez
   const summaries = new Map<string, MatchSummary>();
-  await Promise.all(
-    liveEvents.map(async ({ event }) => {
-      const summary = await fetchMatchSummary(event.league.slug, event.id);
-      if (summary) summaries.set(event.id, summary);
-    }),
-  );
 
   // Maç önü zenginleştirme: takım sezon istatistikleri (gerçek korner ortalamaları)
   const MAX_ENRICHED = 20;
@@ -268,7 +262,10 @@ export async function getTodayFeed(): Promise<TodayFeed> {
   }
 
   const matches = sortMatches(
-    rawEvents.map(({ event, table }) => {
+    rawEvents
+      // Canlı maç yok: sadece maç önü ve bitmiş maçlar (başarı takibi için) tutulur
+      .filter(({ event }) => event.state !== "in")
+      .map(({ event, table }) => {
       const extras =
         event.state === "pre"
           ? {

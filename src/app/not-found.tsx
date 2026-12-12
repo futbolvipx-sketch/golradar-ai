@@ -6,7 +6,7 @@ import { TopBar } from "@/components/TopBar";
 export default function NotFound() {
   return (
     <div className="app">
-      <TopBar liveCount={0} />
+      <TopBar preCount={0} />
       <main className="screen">
         <div className="empty" style={{ marginTop: 40 }}>
           <h3>Bu maç radarda yok</h3>

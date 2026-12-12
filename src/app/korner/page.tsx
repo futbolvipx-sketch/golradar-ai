@@ -18,17 +18,16 @@ export const metadata: Metadata = {
 export default async function CornerPage() {
   const feed = await getTodayFeed();
   const board = cornerBoard(feed.matches).filter((match) => match.cornerPick !== null);
-  const liveCount = board.filter((m) => m.state === "in").length;
 
   return (
     <div className="app">
-      <TopBar liveCount={feed.stats.live} />
+      <TopBar preCount={feed.stats.upcoming} />
 
       <div className="page-head">
         <div>
           <h1 className="page-title">Korner Üst</h1>
           <p className="page-sub">
-            {board.length} maç · {liveCount} canlı · sadece üst hatlar
+            {board.length} maç önü · sadece üst hatlar
           </p>
         </div>
       </div>
@@ -44,11 +43,7 @@ export default async function CornerPage() {
         ) : (
           <div className="stack">
             {board.map((match, index) => {
-              const live = match.state === "in";
-              const actual =
-                match.corners.home !== null && match.corners.away !== null
-                  ? match.corners.home + match.corners.away
-                  : null;
+              const live = false;
 
               return (
                 <Link className="pick-row" key={match.id} href={`/mac/${match.id}`}>

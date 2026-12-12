@@ -4,11 +4,12 @@ import { AlertBell } from "./AlertBell";
 import { ThemeToggle } from "./ThemeToggle";
 
 interface TopBarProps {
-  liveCount: number;
+  /** Bugünün maç önü (başlamamış) maç sayısı */
+  preCount?: number;
   subtitle?: string;
 }
 
-export function TopBar({ liveCount, subtitle }: TopBarProps) {
+export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -24,7 +25,7 @@ export function TopBar({ liveCount, subtitle }: TopBarProps) {
           <span className="brand-title">GOL RADAR AI</span>
           <span className="brand-sub">
             <i className="live-dot" aria-hidden="true" />
-            {subtitle ?? "Gerçek veri · ESPN canlı akış"}
+            {subtitle ?? "Maç önü analiz · ESPN verisi"}
           </span>
         </span>
       </div>
@@ -51,8 +52,8 @@ export function TopBar({ liveCount, subtitle }: TopBarProps) {
           </svg>
         </Link>
         <AlertBell />
-        <Link className="icon-btn" href="/canli" aria-label={`${liveCount} canlı maç`}>
-          <span className="live-pill">{liveCount}</span>
+        <Link className="icon-btn" href="/guvenilir" aria-label={`${preCount} maç önü analiz`}>
+          <span className="live-pill">{preCount}</span>
         </Link>
       </div>
     </header>

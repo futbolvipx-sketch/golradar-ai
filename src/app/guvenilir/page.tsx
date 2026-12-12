@@ -24,7 +24,7 @@ export default async function TrustedPage() {
 
   return (
     <div className="app">
-      <TopBar liveCount={feed.stats.live} />
+      <TopBar preCount={feed.stats.upcoming} />
 
       <div className="page-head">
         <div>

@@ -18,8 +18,8 @@ const ITEMS = [
     ),
   },
   {
-    href: "/canli",
-    label: "Canlı Radar",
+    href: "/guvenilir",
+    label: "Maç Önü",
     icon: (
       <>
         <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.7" />
@@ -29,18 +29,13 @@ const ITEMS = [
     ),
   },
   {
-    href: "/guvenilir",
-    label: "3 Güvenilir",
+    href: "/basar",
+    label: "Başarı",
     icon: (
       <>
-        <path
-          d="M12 3l7 2.6v5.6c0 4.3-3 7.6-7 9.2-4-1.6-7-4.9-7-9.2V5.6L12 3z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-        <path d="M8.8 12.2l2.2 2.1 4.2-4.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <path d="M8 4h8v5a4 4 0 01-8 0V4z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
+        <path d="M8 5H5.5v1.5A3.5 3.5 0 009 10M16 5h2.5v1.5A3.5 3.5 0 0115 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M12 13v4M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
       </>
     ),
   },

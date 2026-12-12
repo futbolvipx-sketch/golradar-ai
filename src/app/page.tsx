@@ -2,11 +2,11 @@ import { BottomNav } from "@/components/BottomNav";
 import { MarketPills } from "@/components/MarketPills";
 import { MarketTabs } from "@/components/MarketTabs";
 import { PickRow } from "@/components/PickRow";
-import { BoltIcon, SectionHeader } from "@/components/SectionHeader";
+import { SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import { TopPickCard } from "@/components/TopPickCard";
-import { cornerTopBoard, getTodayFeed, goalBoard, liveMatches } from "@/lib/feed";
+import { cornerTopBoard, getTodayFeed, goalBoard } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
@@ -24,28 +24,26 @@ export default async function HomePage({ searchParams }: HomeProps) {
   const { m } = await searchParams;
   const feed = await getTodayFeed();
 
-  const live = liveMatches(feed.matches);
+  const upcoming = feed.matches.filter((match) => match.state === "pre");
   const goals = goalBoard(feed.matches, 3);
   const corners = cornerTopBoard(feed.matches, 3, goals.map((match) => match.id));
   const active = m === "guvenilir" || m === "1.5" || m === "2.5" || m === "korner" ? m : "tumu";
 
   let filtered: AnalyzedMatch[] = [];
   if (active === "guvenilir") {
-    filtered = [...feed.matches]
-      .filter((match) => match.state !== "post")
-      .sort((a, b) => b.pick.probability - a.pick.probability);
+    filtered = [...upcoming].sort((a, b) => b.pick.probability - a.pick.probability);
   } else if (active === "1.5" || active === "2.5") {
     const label = `${active} Üst`;
-    filtered = [...feed.matches]
-      .filter((match) => match.state !== "post" && probOf(match, label) > 0)
+    filtered = [...upcoming]
+      .filter((match) => probOf(match, label) > 0)
       .sort((a, b) => probOf(b, label) - probOf(a, label));
   } else if (active === "korner") {
-    filtered = cornerTopBoard(feed.matches, 12).filter((match) => match.cornerPick !== null);
+    filtered = cornerTopBoard(feed.matches, 20).filter((match) => match.cornerPick !== null);
   }
 
   return (
     <div className="app">
-      <TopBar liveCount={feed.stats.live} />
+      <TopBar preCount={feed.stats.upcoming} />
 
       <main className="screen">
         {feed.degraded ? (
@@ -54,50 +52,46 @@ export default async function HomePage({ searchParams }: HomeProps) {
 
         <div className="conf-band">
           <span>
-            {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · <b>{feed.stats.live}</b> canlı ·{" "}
-            <b>{goals.length ? "3" : "0"}</b> güvenilir maç
+            {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · gol ve korner önerileri 3
+            maçla sınırlı
           </span>
         </div>
-
-        {live.length > 0 ? (
-          <section className="section" style={{ marginTop: 2 }}>
-            <SectionHeader
-              title="Şu an sahada"
-              icon={BoltIcon}
-              note={`${live.length} canlı`}
-              href="/canli"
-              linkLabel="Tümü"
-            />
-            <div className="stack">
-              {live.slice(0, 4).map((match) => (
-                <SignalRow key={match.id} match={match} />
-              ))}
-            </div>
-          </section>
-        ) : null}
 
         <MarketTabs
           id="home-tabs"
           goalPane={
             <div className="stack">
-              {goals.map((match, index) => (
-                <TopPickCard key={match.id} match={match} rank={index + 1} mode="gol" />
-              ))}
+              {goals.length === 0 ? (
+                <div className="empty">
+                  <h3>Maç önü analiz yok</h3>
+                  <p>Bugünün fikstüründe başlamamış maç görünmüyor.</p>
+                </div>
+              ) : (
+                goals.map((match, index) => (
+                  <TopPickCard key={match.id} match={match} rank={index + 1} mode="gol" />
+                ))
+              )}
             </div>
           }
           cornerPane={
             <div className="stack">
-              {corners.map((match, index) => (
-                <TopPickCard key={match.id} match={match} rank={index + 1} mode="korner" />
-              ))}
+              {corners.length === 0 ? (
+                <div className="empty">
+                  <h3>Korner analizi yok</h3>
+                  <p>Bugünün fikstüründe başlamamış maç görünmüyor.</p>
+                </div>
+              ) : (
+                corners.map((match, index) => (
+                  <TopPickCard key={match.id} match={match} rank={index + 1} mode="korner" />
+                ))
+              )}
             </div>
           }
         />
 
         <p className="tabs-note">
-          İki liste de yalnızca bugün oynanan maçlardan seçilir ve üç maçla sınırlıdır. Gol: en
-          güvenilir <b>1.5 / 2.5 üst</b>. Korner: en güvenilir <b>korner üst</b> hattı. Listeler aynı
-          maçı tekrarlamaz.
+          En güvenilir <b>3 maç</b>: gol için <b>1.5 / 2.5 üst</b>, korner için <b>korner üst</b>.
+          İki liste aynı maçı tekrarlamaz; canlı maçlar listelenmez.
         </p>
 
         <MarketPills active={active} />
@@ -106,22 +100,18 @@ export default async function HomePage({ searchParams }: HomeProps) {
           <SectionHeader
             title={
               active === "tumu"
-                ? "Günün tüm maçları"
+                ? "Bugünün maç önü fikstürü"
                 : active === "korner"
                   ? "Korner üst önerileri"
                   : active === "guvenilir"
                     ? "En güvenilir öneriler"
                     : `${active} üst önerileri`
             }
-            note={
-              active === "tumu"
-                ? `${Math.min(feed.matches.length, 40)} / ${feed.matches.length} maç`
-                : `${filtered.length} maç`
-            }
+            note={`${active === "tumu" ? Math.min(upcoming.length, 40) : filtered.length} maç`}
           />
           <div className="stack">
             {active === "tumu"
-              ? feed.matches.slice(0, 40).map((match) => <SignalRow key={match.id} match={match} />)
+              ? upcoming.slice(0, 40).map((match) => <SignalRow key={match.id} match={match} />)
               : filtered.map((match, index) => {
                   if (active === "korner") {
                     return (
@@ -131,9 +121,7 @@ export default async function HomePage({ searchParams }: HomeProps) {
                         rank={index + 1}
                         label={match.cornerPick?.label ?? "Korner"}
                         probability={match.cornerPick?.probability ?? 0}
-                        note={`${match.cornerPick?.label} · ${
-                          match.state === "pre" ? formatKickoffShort(match.kickoff) : `${match.minute}'`
-                        } · ${match.league.flag} ${match.league.shortName}`}
+                        note={`${match.cornerPick?.label} · ${formatKickoffShort(match.kickoff)} · ${match.league.flag} ${match.league.shortName}`}
                       />
                     );
                   }
