@@ -4,7 +4,6 @@ import { notFound } from "next/navigation";
 
 import { BottomNav } from "@/components/BottomNav";
 import { Crest } from "@/components/Crest";
-import { FollowTeamButton } from "@/components/FollowTeamButton";
 import { Gauge } from "@/components/Gauge";
 import { RadarChart } from "@/components/RadarChart";
 import { SectionHeader } from "@/components/SectionHeader";
@@ -141,10 +140,6 @@ export default async function MatchPage({ params }: PageProps) {
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginTop: 10 }}>
-            <FollowTeamButton teamId={match.home.id} name={match.home.shortName} />
-            <FollowTeamButton teamId={match.away.id} name={match.away.shortName} />
-          </div>
         </section>
 
         <div className="quick-grid" id="en-guvenilir">
@@ -292,8 +287,8 @@ export default async function MatchPage({ params }: PageProps) {
                         key={`cell-${homeGoals}-${awayGoals}`}
                         className={`heat-cell ${isTop ? "is-top" : ""}`}
                         style={{
-                          background: `rgba(53, 224, 122, ${(0.05 + intensity * 0.7).toFixed(3)})`,
-                          color: intensity > 0.55 ? "#04150c" : "var(--ink)",
+                          background: `rgba(223, 176, 85, ${(0.05 + intensity * 0.7).toFixed(3)})`,
+                          color: intensity > 0.55 ? "#1a130f" : "var(--ink)",
                         }}
                       >
                         {(prob * 100).toFixed(1)}

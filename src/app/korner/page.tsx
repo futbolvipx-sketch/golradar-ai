@@ -3,7 +3,6 @@ import Link from "next/link";
 
 import { BottomNav } from "@/components/BottomNav";
 import { Crest } from "@/components/Crest";
-import { MarketPills } from "@/components/MarketPills";
 import { TopBar } from "@/components/TopBar";
 import { cornerBoard, getTodayFeed } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
@@ -33,8 +32,6 @@ export default async function CornerPage() {
       </div>
 
       <main className="screen">
-        <MarketPills active="korner" />
-
         {board.length === 0 ? (
           <div className="empty">
             <h3>Korner sinyali yok</h3>
@@ -91,9 +88,9 @@ export default async function CornerPage() {
             <h2 className="panel-title">Korner üst hatları nasıl hesaplanıyor?</h2>
             <p className="insight">
               Beklenen korner (lig ortalaması + hücum/savunma katsayıları) bir Poisson ortalaması
-              olarak alınır; 7.5–11.5 üst hatları için olasılık üretilir. Canlı maçta gerçek korner
-              sayısı eklenip kalan dakikaya göre projeksiyon yapılır. Yalnızca <b>üst</b> hatlar
-              önerilir.
+              olarak alınır; 7.5–11.5 üst hatları için olasılık üretilir. Takımların gerçek sezon
+              korner kazanma/verme ortalamaları ile maç başına şut hacmi hesaba katılır. Yalnızca
+              <b>üst</b> hatlar önerilir.
             </p>
           </div>
         </section>

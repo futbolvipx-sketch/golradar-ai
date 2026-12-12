@@ -21,7 +21,7 @@ export function Gauge({ value, size = 46, stroke = 4 }: GaugeProps) {
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="rgba(144,179,161,0.18)"
+          stroke="rgba(192,173,148,0.18)"
           strokeWidth={stroke}
         />
         <circle

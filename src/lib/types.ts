@@ -76,6 +76,8 @@ export interface AnalyzedMatch {
   goalSignal: GoalSignal | null;
   /** Maç önü gol önerisi (eşik gözetmeden en güvenilir üst hat) */
   goalRec: GoalSignal | null;
+  /** Piyasa ile harmanlanmış 1.5 / 2.5 üst olasılıkları */
+  goalProb: { over15: number; over25: number };
   /** Piyasa oranlarından çıkarılmış olasılıklar */
   odds: EspnOdds | null;
   /** Sezon korner/şut istatistikleri (yalnızca maç önü zenginleştirmede) */

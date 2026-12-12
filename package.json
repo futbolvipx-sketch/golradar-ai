@@ -1,8 +1,8 @@
 {
-  "name": "golradar-ai",
+  "name": "polattips",
   "version": "1.0.0",
   "private": true,
-  "description": "GOL RADAR AI - Poisson tabanli futbol mac tahmin motoru ve radar paneli",
+  "description": "PolatTips - Poisson tabanli mac onu gol (1.5/2.5 ust) ve korner ustu analiz uygulamasi",
   "engines": {
     "node": ">=20.9.0"
   },

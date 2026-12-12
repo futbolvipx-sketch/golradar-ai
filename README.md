@@ -1,7 +1,8 @@
-# GOL RADAR AI
+# PolatTips
 
-**Günün tüm futbol maçlarını** ESPN canlı akışından çekip Poisson + Dixon-Coles modeliyle analiz
-eden mobil-öncelikli radar uygulaması. Next.js 15 (App Router) · TypeScript · Render.
+**Günün maç önü fikstürünü** ESPN verisinden çekip Poisson + Dixon-Coles modeliyle analiz eden
+mobil-öncelikli uygulama. Sadece üç piyasa: **1.5 üst**, **2.5 üst** ve **korner üst**.
+Next.js 15 (App Router) · TypeScript · Render.
 
 > ⚠️ Olasılık motorudur: kesin sonuç garantisi yoktur, bahis tavsiyesi değildir.
 
@@ -9,12 +10,13 @@ eden mobil-öncelikli radar uygulaması. Next.js 15 (App Router) · TypeScript �
 
 | Sekme | İçerik |
 | --- | --- |
-| **Ana Sayfa** `/` | Günün tüm maçları (16 lig), en güçlü canlı sinyaller, günün öne çıkanları, lig şeridi, isabet/kazanan/bekleyen sayaçları |
-| **Canlı Radar** `/canli` | Oynanan maçlar: skor, dakika, canlı 1X2, 2.5/3.5 üst, sonraki gol, şut/isabet/korner, son olaylar |
-| **3 Güvenilir** `/guvenilir` | En yüksek güven skorlu sinyaller + gerekçeler (xG, olasılık, KG) |
-| **Korner** `/korner` | Korner beklentisi en yüksek maçlar; canlı maçlarda gerçek korner sayısı + projeksiyon |
-| **Takip** `/takip` | Takım takibi (cihazda localStorage), takip edilen takımların günün maçları |
-| **Maç detayı** `/mac/[id]` | Takım radarları (sezon verisi), 1X2, piyasalar, 6×6 skor ızgarası, canlı istatistikler, model yorumu |
+| **Ana Sayfa** `/` | 3 piyasa düğmesi (1.5 üst · 2.5 üst · korner üst), her biri o hattın en yüksek yüzdelisi 3 maç; altında bugünün maç önü programı |
+| **Maç Önü** `/guvenilir` | Bugünün tüm başlamamış maçları, tek listede 1.5 / 2.5 / korner yüzdeleriyle; filtre düğmeleri tarayıcıda çalışır (gecikme yok) |
+| **Korner** `/korner` | Üst korner hatları; beklenen korner + takım bazlı gerçek korner verisi |
+| **Başarı** `/basar` | Öneri günlüğü + **model karnesi** (bugünün bitmiş maçlarında 1.5/2.5/MS isabeti) |
+| **Maç detayı** `/mac/[id]` | Takım radarları, 1X2, piyasalar, skor ızgarası, model yorumu |
+
+Canlı maç katmanı ve takip listesi kaldırıldı.
 
 ### Motor (`src/lib/model.ts`)
 1. **Güç katsayıları:** ESPN puan durumundan takım başına `attack` / `defense` (lig ortalamasına
@@ -102,6 +104,20 @@ ligleri ve kupalar dahil her canlı maç listede.
   **3 maç**.
 - Alt menü: Ana Sayfa · Maç Önü · Başarı · Korner · Takip.
 - Üst çubuktaki sayaç artık maç önü maç sayısını gösterir.
+
+## v8 · PolatTips
+
+- Uygulama adı **PolatTips**; sarı/kırmızı, göz yormayan palet (gündüz: krem, gece: sıcak koyu).
+- **Gündüz/Gece düğmesi düzeltildi:** dosyada sonradan gelen `:root` bloğu açık tema değişkenlerini
+  eziyordu; blok kaldırıldı, `color-scheme` ve `theme-color` temaya göre güncelleniyor.
+- **1.5 üst ve 2.5 üst artık ayrı düğmeler**; her düğme kendi hattının en yüksek olasılıklı 3 maçını
+  gösterir. Geçiş tamamen istemci tarafında (ağ isteği yok).
+- **Hız:** feed 120 sn TTL + stale-while-revalidate (sayfa hiç veri beklemez), iskelet yükleme
+  ekranı, `/api/health` keep-warm ping'i (Render uykusundan kaynaklı ilk tıklama gecikmesi).
+- **Doğruluk:** gol olasılıkları DraftKings toplam gol beklentisiyle harmanlanır (model %68 /
+  piyasa %32), form katsayısı modele girer, korner beklentisine maç başına şut hacmi eklenir, hat
+  seçimi %80 olasılığa kalibre edilir. `/basar` sayfasında günün gerçek skorlarıyla model karnesi.
+- Takip listesi (`/takip`, localStorage kayıtları) silindi.
 
 ## Komutlar
 

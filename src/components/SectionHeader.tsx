@@ -46,9 +46,9 @@ export function RadarOrb() {
   return (
     <span className="radar-orb" aria-hidden="true">
       <svg viewBox="0 0 80 80">
-        <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(53,224,122,0.22)" strokeWidth="1" />
-        <circle cx="40" cy="40" r="25" fill="none" stroke="rgba(53,224,122,0.35)" strokeWidth="1" />
-        <circle cx="40" cy="40" r="14" fill="none" stroke="rgba(53,224,122,0.55)" strokeWidth="1" />
+        <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(223,176,85,0.22)" strokeWidth="1" />
+        <circle cx="40" cy="40" r="25" fill="none" stroke="rgba(223,176,85,0.38)" strokeWidth="1" />
+        <circle cx="40" cy="40" r="14" fill="none" stroke="rgba(223,176,85,0.6)" strokeWidth="1" />
         <circle className="orb-pulse" cx="40" cy="40" r="7" fill="none" stroke="currentColor" strokeWidth="1.6" />
         <circle cx="40" cy="40" r="2.6" fill="currentColor" />
         <line

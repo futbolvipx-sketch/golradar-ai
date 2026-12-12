@@ -62,6 +62,6 @@ function hexDistance(a: string, b: string): number {
 }
 
 export function radarSeriesColors(homeAccent: string, awayAccent: string): [string, string] {
-  if (hexDistance(homeAccent, awayAccent) < 110) return [homeAccent, "#4dd8ff"];
+  if (hexDistance(homeAccent, awayAccent) < 110) return [homeAccent, "#c07a52"];
   return [homeAccent, awayAccent];
 }

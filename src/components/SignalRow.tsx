@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { Crest } from "./Crest";
 import { Gauge } from "./Gauge";
+import { formatKickoffShort } from "@/lib/format";
 import type { AnalyzedMatch } from "@/lib/types";
 
 function statusText(match: AnalyzedMatch): { minute: string | null; text: string } {
@@ -11,7 +12,15 @@ function statusText(match: AnalyzedMatch): { minute: string | null; text: string
   if (match.state === "post") {
     return { minute: null, text: "Maç sonu · model değerlendirmesi" };
   }
-  return { minute: null, text: match.signal.detail };
+  const p15 = Math.round(match.goalProb.over15 * 100);
+  const p25 = Math.round(match.goalProb.over25 * 100);
+  const corner = match.cornerPick;
+  return {
+    minute: null,
+    text: `${formatKickoffShort(match.kickoff)} · 1.5 üst %${p15} · 2.5 üst %${p25}${
+      corner ? ` · ${corner.label.replace(" korner", "")} korner %${Math.round(corner.probability * 100)}` : ""
+    }`,
+  };
 }
 
 export function SignalRow({ match }: { match: AnalyzedMatch }) {

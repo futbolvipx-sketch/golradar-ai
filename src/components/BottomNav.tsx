@@ -29,17 +29,6 @@ const ITEMS = [
     ),
   },
   {
-    href: "/basar",
-    label: "Başarı",
-    icon: (
-      <>
-        <path d="M8 4h8v5a4 4 0 01-8 0V4z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-        <path d="M8 5H5.5v1.5A3.5 3.5 0 009 10M16 5h2.5v1.5A3.5 3.5 0 0115 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M12 13v4M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      </>
-    ),
-  },
-  {
     href: "/korner",
     label: "Korner",
     icon: (
@@ -50,19 +39,11 @@ const ITEMS = [
     ),
   },
   {
-    href: "/takip",
-    label: "Takip",
+    href: "/basar",
+    label: "Başarı",
     icon: (
       <>
-        <path
-          d="M8 4h8v5a4 4 0 01-8 0V4z"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.7"
-          strokeLinejoin="round"
-        />
-        <path d="M8 5H5.5v1.5A3.5 3.5 0 009 10M16 5h2.5v1.5A3.5 3.5 0 0115 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M12 13v4M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        <path d="M7 20V11M12 20V5M17 20v-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
       </>
     ),
   },
@@ -79,6 +60,7 @@ export function BottomNav() {
           <Link
             key={item.href}
             href={item.href}
+            prefetch
             className={`nav-item ${active ? "is-active" : ""}`}
             aria-current={active ? "page" : undefined}
           >

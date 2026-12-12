@@ -22,35 +22,16 @@ export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
           </svg>
         </span>
         <span className="brand-text">
-          <span className="brand-title">GOL RADAR AI</span>
+          <span className="brand-title">POLATTIPS</span>
           <span className="brand-sub">
             <i className="live-dot" aria-hidden="true" />
-            {subtitle ?? "Maç önü analiz · ESPN verisi"}
+            {subtitle ?? "Maç önü · gol & korner"}
           </span>
         </span>
       </div>
 
       <div className="topbar-actions">
         <ThemeToggle />
-        <Link className="icon-btn" href="/basar" aria-label="Başarı takibi">
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path
-              d="M8 4h8v5a4 4 0 01-8 0V4z"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinejoin="round"
-            />
-            <path
-              d="M8 5H5.5v1.5A3.5 3.5 0 009 10M16 5h2.5v1.5A3.5 3.5 0 0115 10"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinejoin="round"
-            />
-            <path d="M12 13v4M9 20h6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </Link>
         <AlertBell />
         <Link className="icon-btn" href="/guvenilir" aria-label={`${preCount} maç önü analiz`}>
           <span className="live-pill">{preCount}</span>

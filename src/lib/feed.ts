@@ -17,9 +17,14 @@ export { GOAL_SIGNAL_THRESHOLD };
 
 const MAX_LIVE_SUMMARIES = 14;
 
-/** Hesabı 45 saniye bellekte tut → sayfalar anında açılır, ESPN yükü düşer */
+/**
+ * Hesap bellekte tutulur: taze veri 120 sn geçerli, sonrasında eski veri ANINDA
+ * sunulur ve arka planda sessizce tazelenir (stale-while-revalidate).
+ * Böylece buton tıklamaları / sayfa geçişleri veri beklemez.
+ */
 let feedCache: { key: string; at: number; feed: TodayFeed } | null = null;
-const FEED_TTL_MS = 45_000;
+let refreshing: Promise<void> | null = null;
+const FEED_TTL_MS = 120_000;
 
 function dateLabel(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
@@ -165,12 +170,32 @@ function previousDayKey(dateKey: string): string {
   ).padStart(2, "0")}`;
 }
 
+/** Arka planda tazeleme (aynı anda tek istek) */
+function refreshInBackground(dateKey: string): void {
+  if (refreshing) return;
+  refreshing = buildFeed(dateKey)
+    .then((feed) => {
+      feedCache = { key: dateKey, at: Date.now(), feed };
+    })
+    .catch(() => {
+      /* sessiz: eski veri gösterilmeye devam eder */
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+}
+
 export async function getTodayFeed(): Promise<TodayFeed> {
   const dateKey = istanbulDateKey();
-  if (feedCache && feedCache.key === dateKey && Date.now() - feedCache.at < FEED_TTL_MS) {
+  if (feedCache && feedCache.key === dateKey) {
+    if (Date.now() - feedCache.at < FEED_TTL_MS) return feedCache.feed;
+    refreshInBackground(dateKey);
     return feedCache.feed;
   }
+  return buildFeed(dateKey);
+}
 
+async function buildFeed(dateKey: string): Promise<TodayFeed> {
   // Tek istekte dünyadaki tüm maçlar (dün + bugün), sonra Istanbul gününe göre süzülür
   const [todayEvents, previousEvents] = await Promise.all([
     fetchAllEvents(dateKey),
@@ -364,6 +389,29 @@ export function cornerTopBoard(
 
   const fallback = pool.filter((match) => exclude.includes(match.id)).slice(0, limit - fresh.length);
   return [...fresh, ...fallback];
+}
+
+/**
+ * Tek bir gol hattı (1.5 veya 2.5 üst) için en güvenilir maç önü maçlar.
+ * Sıralama: piyasa ile harmanlanmış hat olasılığı, eşitlikte gol güveni.
+ */
+export function goalLineBoard(
+  matches: AnalyzedMatch[],
+  line: 1.5 | 2.5,
+  limit = 3,
+  exclude: string[] = [],
+): AnalyzedMatch[] {
+  const key = line === 1.5 ? "over15" : "over25";
+  const pool = [...matches]
+    .filter((match) => match.state === "pre")
+    .sort(
+      (a, b) =>
+        b.goalProb[key] + b.goalScore / 2000 - (a.goalProb[key] + a.goalScore / 2000),
+    );
+
+  const fresh = pool.filter((match) => !exclude.includes(match.id));
+  if (fresh.length >= limit) return fresh.slice(0, limit);
+  return [...fresh, ...pool.filter((match) => exclude.includes(match.id))].slice(0, limit);
 }
 
 /** Maç önü en güvenilir maçlar (gol + korner önerisi birlikte) */

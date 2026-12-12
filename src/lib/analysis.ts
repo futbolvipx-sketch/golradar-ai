@@ -1,4 +1,4 @@
-import type { EspnEvent, LeagueTable, MatchSummary, TeamSeasonStats } from "./espn";
+import type { EspnEvent, EspnOdds, LeagueTable, MatchSummary, TeamSeasonStats } from "./espn";
 import {
   adjustForLive,
   formToTurkish,
@@ -20,6 +20,7 @@ type MatchBase = Omit<
   | "cornerLines"
   | "goalSignal"
   | "goalRec"
+  | "goalProb"
   | "odds"
   | "teamStats"
   | "reliability"
@@ -29,6 +30,19 @@ type MatchBase = Omit<
 >;
 
 const NEUTRAL = { attack: 1, defense: 1, winRate: 0.33, rank: 10, played: 0, goalsFor: 0, goalsAgainst: 0 };
+
+const clampNum = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, value));
+
+/**
+ * Form katsayısı: son maçlardaki galibiyet oranı ligin normalinden (%40) sapıyorsa
+ * hücum/hücum savunma katsayıları hafifçe kaydırılır (en fazla ±%12).
+ */
+function formFactor(form: string): number {
+  const rate = winRateFromForm(form);
+  if (rate === null) return 0;
+  return clampNum((rate - 0.4) * 0.26, -0.12, 0.12);
+}
 
 function buildStrength(
   teamId: string,
@@ -53,10 +67,11 @@ function buildStrength(
     };
   }
 
+  const ff = formFactor(form);
   return {
     name,
-    attack: row.attack,
-    defense: row.defense,
+    attack: clampNum(row.attack * (1 + ff), 0.45, 2.2),
+    defense: clampNum(row.defense * (1 - ff * 0.85), 0.45, 2.2),
     winRate: row.played > 0 ? row.winRate : (derivedWinRate ?? NEUTRAL.winRate),
     rank: row.rank,
     played: row.played,
@@ -172,9 +187,9 @@ function buildCornerLines(expected: number): CornerLine[] {
 /** En güvenilir korner üst hattı: ~%78 civarına en yakın hat */
 function pickCorner(lines: CornerLine[]): CornerLine | null {
   if (lines.length === 0) return null;
-  const window = lines.filter((l) => l.probability >= 0.55 && l.probability <= 0.9);
+  const window = lines.filter((l) => l.probability >= 0.58 && l.probability <= 0.92);
   const pool = window.length > 0 ? window : lines;
-  return [...pool].sort((a, b) => Math.abs(a.probability - 0.78) - Math.abs(b.probability - 0.78))[0] ?? null;
+  return [...pool].sort((a, b) => Math.abs(a.probability - 0.8) - Math.abs(b.probability - 0.8))[0] ?? null;
 }
 
 /**
@@ -191,6 +206,48 @@ function bestGoalLine(probabilities: Record<number, number>): GoalSignal | null 
   const best = [...candidates].sort((a, b) => b.probability - a.probability)[0];
   if (!best) return null;
   return { line: best.line, probability: Math.round(best.probability * 1000) / 1000, label: best.label };
+}
+
+/** Bir üst hattın olasılığından toplam gol beklentisini (lambda) geri çıkarır */
+function lambdaFromOver(overProbability: number, line: number): number {
+  if (overProbability <= 0.02) return 0.6;
+  if (overProbability >= 0.985) return 5.6;
+  let low = 0.2;
+  let high = 7.5;
+  for (let i = 0; i < 26; i += 1) {
+    const mid = (low + high) / 2;
+    if (poissonOver(mid, line) < overProbability) low = mid;
+    else high = mid;
+  }
+  return (low + high) / 2;
+}
+
+/**
+ * Model gol beklentisini piyasa (DraftKings) beklentisiyle harmanlar.
+ * Model tek başına kalibre değildir; piyasa varsa %68 model + %32 piyasa kullanılır
+ * ve 1.5 / 2.5 / 3.5 üst olasılıkları harmanlanmış lambda'dan yeniden üretilir.
+ */
+function calibrateGoals(
+  prediction: Prediction,
+  odds: EspnOdds | null,
+): { over15: number; over25: number; over35: number; marketWeight: number } {
+  const modelLambda = lambdaFromOver(prediction.over25, 2.5);
+  if (!odds || !Number.isFinite(odds.over) || odds.over <= 0.02 || odds.over >= 0.98) {
+    return {
+      over15: prediction.over15,
+      over25: prediction.over25,
+      over35: prediction.over35,
+      marketWeight: 0,
+    };
+  }
+  const marketLam = marketLambda(odds.totalLine, odds.over);
+  const lambda = clampNum(modelLambda * 0.68 + marketLam * 0.32, 0.6, 6.2);
+  return {
+    over15: poissonOver(lambda, 1.5),
+    over25: poissonOver(lambda, 2.5),
+    over35: poissonOver(lambda, 3.5),
+    marketWeight: 0.32,
+  };
 }
 
 function preMatchPick(prediction: Prediction, event: EspnEvent): Pick {
@@ -311,13 +368,19 @@ function cornerEstimate(
 
   if (match.state === "pre") {
     // Gerçek sezon korner verisi varsa model tahminiyle harmanlanır
-    if (homeStats && awayStats) {
+    if (homeStats && awayStats && homeStats.played > 0 && awayStats.played > 0) {
       const homeFor = homeStats.cornersWon / homeStats.played;
       const homeAgainst = homeStats.cornersLost / homeStats.played;
       const awayFor = awayStats.cornersWon / awayStats.played;
       const awayAgainst = awayStats.cornersLost / awayStats.played;
       const fromTeams = (homeFor + awayAgainst) / 2 + (awayFor + homeAgainst) / 2;
-      return Math.round((fromTeams * 0.7 + modelBaseline * 0.3) * 2) / 2;
+      // Şut hacmi korner baskısının en iyi göstergesi: maç başına toplam şut
+      const combinedPlayed = homeStats.played + awayStats.played;
+      const shotsPerMatch =
+        combinedPlayed > 0 ? (homeStats.shots + awayStats.shots) / combinedPlayed : 22;
+      const shotsFactor = clampNum(1 + (shotsPerMatch - 22) * 0.007, 0.9, 1.14);
+      const blended = (fromTeams * 0.72 + modelBaseline * 0.28) * shotsFactor;
+      return Math.round(blended * 2) / 2;
     }
     return Math.round(modelBaseline * 2) / 2;
   }
@@ -432,6 +495,7 @@ export function analyzeEvent(
       cornerPick,
       goalSignal: null,
       goalRec: bestGoalLine(goalProbabilities),
+      goalProb: { over15: goalProbabilities[1.5] ?? 0, over25: goalProbabilities[2.5] ?? 0 },
       odds: event.odds ?? null,
       teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
       reliability: signal.score,
@@ -442,24 +506,25 @@ export function analyzeEvent(
   }
 
   const pick = preMatchPick(prediction, event);
+  const calibrated = calibrateGoals(prediction, event.odds ?? null);
   const goalRec = bestGoalLine({
-    1.5: prediction.over15,
-    2.5: prediction.over25,
-    3.5: prediction.over35,
+    1.5: calibrated.over15,
+    2.5: calibrated.over25,
+    3.5: calibrated.over35,
   });
   const goalProbabilities = {
-    1.5: prediction.over15,
-    2.5: prediction.over25,
-    3.5: prediction.over35,
+    1.5: calibrated.over15,
+    2.5: calibrated.over25,
+    3.5: calibrated.over35,
   };
   const markets: Pick[] = [
     { market: "1X2", label: `MS 1 · ${home.shortName}`, probability: prediction.homeWin, confidence: prediction.confidence },
     { market: "1X2", label: "MS X", probability: prediction.draw, confidence: prediction.confidence },
     { market: "1X2", label: `MS 2 · ${away.shortName}`, probability: prediction.awayWin, confidence: prediction.confidence },
-    { market: "Gol", label: "1.5 Üst", probability: prediction.over15, confidence: prediction.confidence },
-    { market: "Gol", label: "2.5 Üst", probability: prediction.over25, confidence: prediction.confidence },
-    { market: "Gol", label: "3.5 Üst", probability: prediction.over35, confidence: prediction.confidence },
-    { market: "Gol", label: "2.5 Alt", probability: 1 - prediction.over25, confidence: prediction.confidence },
+    { market: "Gol", label: "1.5 Üst", probability: calibrated.over15, confidence: prediction.confidence },
+    { market: "Gol", label: "2.5 Üst", probability: calibrated.over25, confidence: prediction.confidence },
+    { market: "Gol", label: "3.5 Üst", probability: calibrated.over35, confidence: prediction.confidence },
+    { market: "Gol", label: "2.5 Alt", probability: 1 - calibrated.over25, confidence: prediction.confidence },
     { market: "KG", label: "Karşılıklı gol var", probability: prediction.btts, confidence: prediction.confidence },
     { market: "KG", label: "KG yok", probability: 1 - prediction.btts, confidence: prediction.confidence },
     ...(cornerPick
@@ -478,6 +543,7 @@ export function analyzeEvent(
     cornerPick,
     goalSignal: goalRec && goalRec.probability >= GOAL_SIGNAL_THRESHOLD ? goalRec : null,
     goalRec,
+    goalProb: { over15: calibrated.over15, over25: calibrated.over25 },
     odds: event.odds ?? null,
     teamStats: extras ? { home: extras.homeStats ?? null, away: extras.awayStats ?? null } : null,
     reliability: reliabilityScore({
@@ -486,12 +552,12 @@ export function analyzeEvent(
       confidence: prediction.confidence,
       homePlayed: extras?.homeStats?.played ?? 0,
       awayPlayed: extras?.awayStats?.played ?? 0,
-      modelOver: prediction.over25,
+      modelOver: calibrated.over25,
       marketOver: event.odds?.over ?? null,
     }),
     goalScore: goalScore({
-      over15: prediction.over15,
-      over25: prediction.over25,
+      over15: calibrated.over15,
+      over25: calibrated.over25,
       confidence: prediction.confidence,
       homePlayed: extras?.homeStats?.played ?? 0,
       awayPlayed: extras?.awayStats?.played ?? 0,

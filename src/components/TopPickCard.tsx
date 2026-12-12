@@ -10,6 +10,8 @@ interface TopPickCardProps {
   rank: number;
   /** gol: 1.5 / 2.5 üst analizi · korner: korner üst analizi */
   mode: "gol" | "korner";
+  /** gol modunda hangi hat öne çıkarılıyor */
+  line?: 1.5 | 2.5;
 }
 
 function Bar({ label, value, best }: { label: string; value: number; best: boolean }) {
@@ -24,17 +26,20 @@ function Bar({ label, value, best }: { label: string; value: number; best: boole
   );
 }
 
-export function TopPickCard({ match, rank, mode }: TopPickCardProps) {
+export function TopPickCard({ match, rank, mode, line }: TopPickCardProps) {
   const isGoal = mode === "gol";
 
-  const goalLines = [1.5, 2.5].map((line) => ({
-    label: `${line} Üst`,
-    value: match.markets.find((market) => market.label === `${line} Üst`)?.probability ?? 0,
+  const goalLines = [1.5, 2.5].map((item) => ({
+    label: `${item} Üst`,
+    value: item === 1.5 ? match.goalProb.over15 : match.goalProb.over25,
   }));
   const fallbackGoal = [...goalLines].sort((a, b) => b.value - a.value)[0] ?? null;
-  const goalBest = match.goalRec
-    ? { label: match.goalRec.label, value: match.goalRec.probability }
-    : { label: fallbackGoal?.label ?? "—", value: fallbackGoal?.value ?? 0 };
+  const requested = line ? goalLines.find((item) => item.label === `${line} Üst`) : null;
+  const goalBest = requested
+    ? requested
+    : match.goalRec
+      ? { label: match.goalRec.label, value: match.goalRec.probability }
+      : { label: fallbackGoal?.label ?? "—", value: fallbackGoal?.value ?? 0 };
 
   const cornerLines = (match.cornerLines ?? []).filter((line) => [7.5, 8.5, 9.5, 10.5].includes(line.line));
   const corner = match.cornerPick;
@@ -52,6 +57,7 @@ export function TopPickCard({ match, rank, mode }: TopPickCardProps) {
         <span className="pc-league">
           {match.league.flag} {match.league.shortName}
           <em>{formatKickoffShort(match.kickoff)}</em>
+          {isGoal && line ? <em className="pc-line-tag">{line} ÜST</em> : null}
         </span>
         <span className="pc-rel">
           <Gauge value={score} size={50} />
@@ -76,7 +82,7 @@ export function TopPickCard({ match, rank, mode }: TopPickCardProps) {
       {isGoal ? (
         <div className="rec-block gol">
           <div className="rec-line">
-            <span>Gol önerisi</span>
+            <span>{line ? `${line} üst olasılığı` : "Gol önerisi"}</span>
             <b>{goalBest.label}</b>
             <em>{Math.round(goalBest.value * 100)}%</em>
           </div>
