@@ -93,6 +93,16 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **Her liste 3 maçla sınırlı:** gol üstü ve korner üstü sekmelerinde en fazla 3 kart.
 - **Bildirim ucu** artık maç önü 1.5/2.5 üst önerilerini (%75+) döner.
 
+## v7 · yalnızca maç önü
+
+- **Canlı katman tamamen kaldırıldı:** `/canli` sayfası, canlı maçlar, canlı özet (şut/korner)
+  istekleri ve canlı kart yok. Feed yalnızca `pre` + `post` maçları tutar (post sadece başarı
+  takibi için).
+- Arayüz iki piyasaya indirildi: **1.5 / 2.5 gol üstü** ve **korner üstü**, her biri en fazla
+  **3 maç**.
+- Alt menü: Ana Sayfa · Maç Önü · Başarı · Korner · Takip.
+- Üst çubuktaki sayaç artık maç önü maç sayısını gösterir.
+
 ## Komutlar
 
 ```bash
