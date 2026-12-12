@@ -82,6 +82,17 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **Renk tazeleme:** gol vurgusu yeşil→lime, korner vurgusu cyan; kart üstlerinde ince ışık
   çizgisi, daha derin arka plan gradyanı, daha yüksek kontrast.
 
+## v6 · sadeleştirme ve gün kuralı
+
+- **Canlı gol sinyali kaldırıldı:** canlı kartlarda "Sonraki gol" ve canlı gol sinyali blokları
+  yok; canlı ekran yalnızca skor, dakika, şut/isabet/korner ve kalan xG gösterir.
+- **Gol önerisi yalnızca 1.5 / 2.5 üst** (`GOAL_REC_LINES`), 3.5 üst öneri olarak sunulmaz.
+- **Yalnızca bugünün maçları:** ESPN `all` tahtası dün + bugün çekilir, ancak listeye sadece
+  **İstanbul günü bugün olan** maçlar girer (gece yarısını geçenler dahil, dünkü/ileri tarihli
+  maçlar hariç).
+- **Her liste 3 maçla sınırlı:** gol üstü ve korner üstü sekmelerinde en fazla 3 kart.
+- **Bildirim ucu** artık maç önü 1.5/2.5 üst önerilerini (%75+) döner.
+
 ## Komutlar
 
 ```bash
