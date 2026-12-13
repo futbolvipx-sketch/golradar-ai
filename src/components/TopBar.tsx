@@ -1,5 +1,3 @@
-import Link from "next/link";
-
 import { AlertBell } from "./AlertBell";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -25,7 +23,7 @@ export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
           <span className="brand-title">POLATTIPS</span>
           <span className="brand-sub">
             <i className="live-dot" aria-hidden="true" />
-            {subtitle ?? "Maç önü · gol & korner"}
+            {subtitle ?? "Günün 2 kuponu"}
           </span>
         </span>
       </div>
@@ -33,9 +31,9 @@ export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
       <div className="topbar-actions">
         <ThemeToggle />
         <AlertBell />
-        <Link className="icon-btn" href="/guvenilir" aria-label={`${preCount} maç önü analiz`}>
+        <span className="icon-btn" aria-label={`Bugün ${preCount} maç önü maç`}>
           <span className="live-pill">{preCount}</span>
-        </Link>
+        </span>
       </div>
     </header>
   );

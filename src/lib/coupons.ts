@@ -155,7 +155,7 @@ export interface NotificationItem {
 }
 
 interface Store {
-  version: 2;
+  version: 3;
   days: Record<string, Coupon[]>;
   notifications: NotificationItem[];
 }
@@ -173,14 +173,14 @@ function loadStore(): Store {
   try {
     const raw = readFileSync(STORE_FILE, "utf8");
     const parsed = JSON.parse(raw) as Store;
-    if (parsed && parsed.version === 2 && parsed.days && Array.isArray(parsed.notifications)) {
+    if (parsed && parsed.version === 3 && parsed.days && Array.isArray(parsed.notifications)) {
       store = parsed;
       return store;
     }
   } catch {
     /* ilk çalıştırma */
   }
-  store = { version: 2, days: {}, notifications: [] };
+  store = { version: 3, days: {}, notifications: [] };
   return store;
 }
 
@@ -357,8 +357,20 @@ const MIN_CONFIDENCE = 60;
 
 /* --------------------------- kupon üretimi ------------------------------- */
 
-function couponId(dateKey: string, periodIndex: number, kind: CouponKind): string {
-  return `K-${dateKey}-P${periodIndex + 1}-${kind === "goal" ? "G" : "C"}`;
+function couponId(dateKey: string, kind: CouponKind): string {
+  return `K-${dateKey}-${kind === "goal" ? "G" : "C"}`;
+}
+
+const MONTHS_TR = [
+  "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+  "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık",
+];
+
+/** "20261213" → "13 Aralık 2026 · günün kuponu" */
+export function dayLabel(dateKey: string): string {
+  const day = Number(dateKey.slice(6, 8));
+  const month = MONTHS_TR[Number(dateKey.slice(4, 6)) - 1] ?? "";
+  return `${day} ${month} ${dateKey.slice(0, 4)} · günün kuponu`;
 }
 
 function isCancelled(statusDetail: string): boolean {
@@ -370,31 +382,32 @@ async function summaryFor(match: AnalyzedMatch) {
 }
 
 /**
- * Bir dönem için tek türden (gol ya da korner) en güvenilir 2-3 maçı seçip kupon üretir.
- * Yüksek riskli maçlar kupona alınmaz; türler karıştırılmaz.
+ * Günün tek türden (gol ya da korner) kuponu: o tür için en olası ve en güvenli
+ * TAM 3 maç seçilir. Türler karıştırılmaz; gün içindeki bütün maç önü maçlar taranır.
  */
 async function buildCoupon(
   feedMatches: AnalyzedMatch[],
-  period: Period,
   dateKey: string,
   kind: CouponKind,
   number: number,
+  excludeIds: string[] = [],
 ): Promise<Coupon | null> {
   const type = COUPON_KIND_SELECTION[kind];
-  const periodMatches = feedMatches.filter(
-    (match) => match.state === "pre" && periodIndexOf(match.kickoff) === period.index,
-  );
-  if (periodMatches.length === 0) return null;
+  const allPre = feedMatches.filter((match) => match.state === "pre");
+  if (allPre.length === 0) return null;
+  // Diğer kuponda kullanılan maçlar tekrar edilmesin; 3 maç kalmıyorsa havuza dönülür.
+  const unique = allPre.filter((match) => !excludeIds.includes(match.id));
+  const dayMatches = unique.length >= 3 ? unique : allPre;
 
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
       ? match.goalProb.over25
       : (match.cornerLines.find((line) => line.line === 8.5)?.probability ?? 0);
 
-  // Ucuz ön eleme: ilgili bahis türünde en yüksek model olasılığına sahip ilk 10 maç
-  const prefiltered = [...periodMatches]
+  // Ucuz ön eleme: ilgili bahis türünde model olasılığı en yüksek 12 maç
+  const prefiltered = [...dayMatches]
     .sort((a, b) => metric(b) + b.cornerScore / 2000 - (metric(a) + a.cornerScore / 2000))
-    .slice(0, 10);
+    .slice(0, 12);
 
   const evaluated: { match: AnalyzedMatch; candidate: Candidate }[] = [];
   for (let i = 0; i < prefiltered.length; i += 4) {
@@ -423,19 +436,22 @@ async function buildCoupon(
     evaluated.push(...results.filter((item): item is { match: AnalyzedMatch; candidate: Candidate } => item !== null));
   }
 
-  // Riskli (risk: Yüksek) ve düşük güvenli seçimler kupona girmez.
-  const qualified = evaluated
-    .filter((item) => item.candidate.type === type)
+  // En olası + en güvenli 3 maç. Önce eşikleri geçenler, 3'e tamamlanamazsa sıradaki en iyiler.
+  const rankScore = (item: { candidate: Candidate }): number =>
+    item.candidate.probability * 100 * 0.55 + item.candidate.confidence * 0.45;
+  const typed = evaluated.filter((item) => item.candidate.type === type);
+  const qualified = typed
     .filter(
       (item) =>
         item.candidate.probability >= selectionThreshold(type) &&
         item.candidate.confidence >= MIN_CONFIDENCE,
     )
-    .sort((a, b) => b.candidate.quality - a.candidate.quality);
+    .sort((a, b) => rankScore(b) - rankScore(a));
+  const rest = typed
+    .filter((item) => !qualified.includes(item))
+    .sort((a, b) => rankScore(b) - rankScore(a));
 
-  if (qualified.length < 2) return null;
-
-  const chosen = qualified.slice(0, 3);
+  const chosen = [...qualified, ...rest].slice(0, 3);
   if (chosen.length < 2) return null;
   const couponProbability = chosen.reduce((acc, item) => acc * item.candidate.probability, 1);
 
@@ -460,12 +476,12 @@ async function buildCoupon(
   }));
 
   return {
-    id: couponId(dateKey, period.index, kind),
+    id: couponId(dateKey, kind),
     number,
     kind,
     dateKey,
-    periodIndex: period.index,
-    periodLabel: period.label,
+    periodIndex: 0,
+    periodLabel: dayLabel(dateKey),
     createdAt: new Date().toISOString(),
     manualStartAt: null,
     selections,
@@ -477,42 +493,43 @@ async function buildCoupon(
 }
 
 /**
- * Günün kuponlarını üretir. Bir dönemin kuponu, dönem başlamadan en fazla 3 saat önce
- * oluşturulur; dönemde yeterli güvenilirlikte 2 maç yoksa kupon üretilmez.
+ * Günün iki kuponunu üretir: 2.5 üst gol ve 8.5 üst korner (her biri 3 maç).
+ * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
-async function ensureDayCoupons(dateKey: string, matches: AnalyzedMatch[], force: boolean): Promise<number> {
+async function ensureDayCoupons(
+  dateKey: string,
+  matches: AnalyzedMatch[],
+  force = false,
+): Promise<number> {
   const data = loadStore();
   const coupons = data.days[dateKey] ?? [];
-  const existing = new Set(coupons.map((coupon) => `${coupon.periodIndex}:${coupon.kind}`));
-  const now = Date.now();
-  const dayStart = new Date(`${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}T00:00:00+03:00`).getTime();
+  const existing = new Set(coupons.map((coupon) => coupon.kind));
+  // Günün havuzu oluşmadan (çok az maç önü maç varken) kupon kurulmaz.
+  if (!force && matches.filter((match) => match.state === "pre").length < 6) return 0;
   let created = 0;
 
-  for (const period of PERIODS) {
-    const periodStart = dayStart + period.startHour * 3600_000;
-    if (!force && now < periodStart - 3 * 3600_000) continue;
-    if (!force && now > periodStart + 3 * 3600_000) continue;
-
-    for (const kind of COUPON_KINDS) {
-      if (existing.has(`${period.index}:${kind}`)) continue;
-      const coupon = await buildCoupon(matches, period, dateKey, kind, coupons.length + 1);
-      if (!coupon) continue;
-      coupons.push(coupon);
-      existing.add(`${period.index}:${kind}`);
-      created += 1;
-      pushNotification({
-        kind: "new",
-        couponId: coupon.id,
-        title: `Yeni ${COUPON_KIND_LABEL[coupon.kind].toLowerCase()} · ${coupon.periodLabel}`,
-        body: coupon.selections
-          .map((selection) => `${selection.home}-${selection.away} ${selection.label}`)
-          .join(" · "),
-      });
-    }
+  for (const kind of COUPON_KINDS) {
+    if (existing.has(kind)) continue;
+    const usedElsewhere = coupons
+      .filter((coupon) => coupon.kind !== kind)
+      .flatMap((coupon) => coupon.selections.map((selection) => selection.matchId));
+    const coupon = await buildCoupon(matches, dateKey, kind, coupons.length + 1, usedElsewhere);
+    if (!coupon) continue;
+    coupons.push(coupon);
+    existing.add(kind);
+    created += 1;
+    pushNotification({
+      kind: "new",
+      couponId: coupon.id,
+      title: `${COUPON_KIND_LABEL[coupon.kind]} hazır · ${dateKey.slice(6, 8)}.${dateKey.slice(4, 6)}`,
+      body: coupon.selections
+        .map((selection) => `${selection.home}-${selection.away} ${selection.label}`)
+        .join(" · "),
+    });
   }
 
   if (coupons.length > 0) {
-    data.days[dateKey] = coupons.sort((a, b) => a.periodIndex - b.periodIndex);
+    data.days[dateKey] = coupons.sort((a, b) => (a.kind === "goal" ? 0 : 1) - (b.kind === "goal" ? 0 : 1));
   }
   return created;
 }

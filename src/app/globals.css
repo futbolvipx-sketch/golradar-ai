@@ -3340,3 +3340,36 @@ body {
   line-height: 1.45;
   color: var(--dim);
 }
+
+/* günün kuponu kartı */
+.coupon.daily {
+  padding: 14px 14px 12px;
+}
+
+.coupon.daily.is-goal {
+  border-color: rgba(51, 221, 121, 0.26);
+}
+
+.coupon.daily.is-corner {
+  border-color: rgba(77, 216, 255, 0.24);
+}
+
+.cp-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  margin-right: 6px;
+  border-radius: 6px;
+  background: var(--green-soft);
+  color: var(--green);
+  font-size: 0.6rem;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.cp-live-min {
+  color: var(--green);
+  font-weight: 700;
+}

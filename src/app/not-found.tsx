@@ -1,6 +1,5 @@
 import Link from "next/link";
 
-import { BottomNav } from "@/components/BottomNav";
 import { TopBar } from "@/components/TopBar";
 
 export default function NotFound() {
@@ -9,17 +8,13 @@ export default function NotFound() {
       <TopBar preCount={0} />
       <main className="screen">
         <div className="empty" style={{ marginTop: 40 }}>
-          <h3>Bu maç radarda yok</h3>
-          <p>
-            Maç bugünün fikstüründe bulunamadı (dün oynanmış ya da henüz yayınlanmamış olabilir).
-            Günün tüm maçlarına dönebilirsin.
-          </p>
+          <h3>Sayfa bulunamadı</h3>
+          <p>PolatTips&apos;te yalnızca günün iki kuponu var. Aşağıdan kuponlara dönebilirsin.</p>
           <Link className="cta" href="/">
-            Günün maçları
+            Günün kuponları
           </Link>
         </div>
       </main>
-      <BottomNav />
     </div>
   );
 }

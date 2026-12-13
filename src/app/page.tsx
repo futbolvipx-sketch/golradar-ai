@@ -1,185 +1,99 @@
-import Link from "next/link";
-
-import { BottomNav } from "@/components/BottomNav";
-import { FirstHalfCard } from "@/components/FirstHalfCard";
-import { MarketSwitcher, type MarketPane } from "@/components/MarketSwitcher";
-import { SectionHeader } from "@/components/SectionHeader";
-import { SignalRow } from "@/components/SignalRow";
-import { TopBar } from "@/components/TopBar";
-import { TopPickCard } from "@/components/TopPickCard";
-import type { BoardPick } from "@/lib/feed";
-import { getCouponBoards } from "@/lib/coupons";
-import { getLockedBoards, getTodayFeed } from "@/lib/feed";
-import { formatKickoffShort } from "@/lib/format";
+import { AlertBell } from "@/components/AlertBell";
+import { DailyCoupon } from "@/components/DailyCoupon";
+import { KeepWarm } from "@/components/KeepWarm";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { COUPON_KINDS, getCouponBoards, type Coupon, type CouponKind } from "@/lib/coupons";
+import { getTodayFeed } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
 
-function Empty({ title, note }: { title: string; note: string }) {
-  return (
-    <div className="empty">
-      <h3>{title}</h3>
-      <p>{note}</p>
-    </div>
-  );
-}
-
-function goalPanes(picks: BoardPick[]): React.ReactNode {
-  if (picks.length === 0) {
-    return <Empty title="2.5 üst seçimi yok" note="Bugünün fikstüründe uygun maç görünmüyor." />;
-  }
-  return (
-    <div className="stack">
-      {picks.map((pick, index) => (
-        <TopPickCard
-          key={pick.match.id}
-          match={pick.match}
-          rank={index + 1}
-          mode="gol"
-          line={2.5}
-          status={pick.status}
-        />
-      ))}
-    </div>
-  );
-}
-
-function cornerPanes(picks: BoardPick[], line: 8.5): React.ReactNode {
-  if (picks.length === 0) {
-    return <Empty title={`${line} korner seçimi yok`} note="Bugünün fikstüründe uygun maç görünmüyor." />;
-  }
-  return (
-    <div className="stack">
-      {picks.map((pick, index) => (
-        <TopPickCard
-          key={pick.match.id}
-          match={pick.match}
-          rank={index + 1}
-          mode="korner"
-          cornerLine={line}
-          status={pick.status}
-        />
-      ))}
-    </div>
-  );
+function pickCoupon(list: Coupon[], kind: CouponKind): Coupon | null {
+  const sameKind = list.filter((coupon) => coupon.kind === kind);
+  if (sameKind.length === 0) return null;
+  const active = sameKind.find((coupon) => coupon.status !== "completed");
+  return active ?? sameKind[0]!;
 }
 
 export default async function HomePage() {
   const feed = await getTodayFeed();
-  const boards = await getLockedBoards();
-  const coupons = await getCouponBoards();
-  const pre = feed.matches.filter((match) => match.state === "pre");
+  const boards = await getCouponBoards();
+  const all = [...boards.fresh, ...boards.started, ...boards.completed];
 
-  const panes: MarketPane[] = [
-    {
-      key: "over25",
-      label: "2.5 ÜST GOL",
-      sub: `${boards.over25.length} maç`,
-      icon: "⚽",
-      content: goalPanes(boards.over25),
-    },
-    {
-      key: "c85",
-      label: "8.5 ÜST KORNER",
-      sub: `${boards.corner85.length} maç`,
-      icon: "🚩",
-      content: cornerPanes(boards.corner85, 8.5),
-    },
-    {
-      key: "ht05",
-      label: "İY 0.5 ÜST GOL",
-      sub: `${boards.ht05.length} maç`,
-      icon: "⏱",
-      content:
-        boards.ht05.length === 0 ? (
-          <Empty title="İY 0.5 üst seçimi yok" note="Bugünün fikstüründe uygun maç görünmüyor." />
-        ) : (
-          <div className="stack">
-            {boards.ht05.map((pick, index) => (
-              <FirstHalfCard
-                key={pick.match.id}
-                match={pick.match}
-                rank={index + 1}
-                probability={pick.match.firstHalf.over05}
-                lambda={pick.match.firstHalf.lambda}
-                reasons={pick.reasons}
-                maxReasons={3}
-                status={pick.status}
-              />
-            ))}
-            <Link className="more-link" href="/ilk-yari">
-              Tüm İY 0.5 üst sıralaması →
-            </Link>
-          </div>
-        ),
-    },
-  ];
-
-  const nextCoupon = coupons.fresh[0] ?? coupons.started[0] ?? null;
+  // Ekranda her zaman bugünün kuponları gösterilir (dün kalanlar arka planda notlanır).
+  const today = all.filter((coupon) => coupon.dateKey === feed.dateKey);
+  const coupons = COUPON_KINDS.map((kind) => ({ kind, coupon: pickCoupon(today, kind) }));
+  const dayLabel =
+    coupons.find((item) => item.coupon)?.coupon?.periodLabel ?? `${feed.dateLabel} · günün kuponu`;
 
   return (
     <div className="app">
-      <TopBar preCount={feed.stats.upcoming} />
-
-      <main className="screen">
-        {feed.degraded ? (
-          <p className="banner">ESPN akışına şu an ulaşılamıyor. Bağlantı gelince liste otomatik dolar.</p>
-        ) : null}
-
-        <div className="conf-band">
-          <span>
-            {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · listeler gün içinde kilitli
+      <header className="topbar">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="26" height="26">
+              <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.5" />
+              <circle cx="16" cy="16" r="7" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.75" />
+              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
+              <line x1="16" y1="16" x2="25" y2="10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </span>
+          <span className="brand-text">
+            <span className="brand-title">POLATTIPS</span>
+            <span className="brand-sub">
+              <i className="live-dot" aria-hidden="true" />
+              Günün 2 kuponu
+            </span>
           </span>
         </div>
+        <div className="topbar-actions">
+          <ThemeToggle />
+          <AlertBell />
+        </div>
+      </header>
 
-        <Link className="fh-cta" href="/kuponlar">
-          <span className="fh-cta-icon" aria-hidden="true">
-            🎟
-          </span>
-          <span className="fh-cta-body">
-            <b>
-              3 saatlik kuponlar · {coupons.fresh.length} yeni / {coupons.started.length} başlamış
-            </b>
-            <em>
-              {nextCoupon
-                ? `Sıradaki: ${nextCoupon.periodLabel} · ${nextCoupon.selections.length} maç`
-                : "Dönem başlamadan 3 saat önce hazırlanır"}
-            </em>
-          </span>
-          <span className="eh-arrow" aria-hidden="true">
-            →
-          </span>
-        </Link>
+      <div className="page-head">
+        <div>
+          <h1 className="page-title">Günün Kuponları</h1>
+          <p className="page-sub">{dayLabel}</p>
+        </div>
+      </div>
 
-        <MarketSwitcher panes={panes} />
+      <main className="screen">
+        <div className="stack">
+          {coupons.map(({ kind, coupon }) =>
+            coupon ? (
+              <DailyCoupon key={coupon.id} coupon={coupon} />
+            ) : (
+              <section className="coupon daily" key={kind}>
+                <header className="cp-head">
+                  <div className="cp-title">
+                    <b>{kind === "goal" ? "Gol Kuponu" : "Korner Kuponu"}</b>
+                    <em>3 maç · hazırlanıyor</em>
+                  </div>
+                  <span className="cp-result is-pending">Hazırlanıyor</span>
+                </header>
+                <p className="cp-reason">
+                  Bugünün maçları taranıyor. Yeterli maç önü maç oluştuğunda kupon otomatik
+                  kurulacak. (Veri kaynağı: ESPN)
+                </p>
+              </section>
+            ),
+          )}
+        </div>
 
         <p className="tabs-note">
-          Bütün düğmeler bağımsız: <b>2.5 üst gol</b>, <b>8.5 üst korner</b> ve{" "}
-          <b>ilk yarı 0.5 üst gol</b>. Seçilen maçlar ve yüzdeler gün içinde değişmez; maç başlayınca
-          kartta durumu yazar.
+          Her gün iki kupon: <b>2.5 üst gol</b> ve <b>8.5 üst korner</b>, her biri 3 maçtan. Seçim
+          gün içinde değişmez; maç başlayınca kartta dakika/skor, bitince sonuç yazar.
         </p>
-
-        <section className="section">
-          <SectionHeader title="Bugünün programı" note={`${Math.min(pre.length, 12)} / ${pre.length} maç`} />
-          <div className="stack">
-            {pre.slice(0, 12).map((match) => (
-              <SignalRow key={match.id} match={match} />
-            ))}
-          </div>
-          <Link className="more-link" href="/guvenilir">
-            Tüm maç önü listesi ve yüzdeler →
-          </Link>
-        </section>
       </main>
 
       <p className="disclaimer">
-        <b>Nasıl hesaplanıyor?</b> 2.5 üst gol: Poisson modeli + DraftKings toplam gol beklentisi
-        (model %68 / piyasa %32) + son 5 maçın gerçek gol ortalaması. Korner: takımların gerçek sezon
-        korner kazanma/verme ortalaması, maç başına şut hacmi ve model tabanı. İlk yarı 0.5 üst gol:
-        toplam gol beklentisinin %46&apos;lık ilk yarı payı üzerinden Poisson. Yüzdeler olasılıktır,
-        kesin sonuç garantisi değildir.
+        Maçlar ve istatistikler ESPN verisinden alınır (skorboard, maç özeti, takım sezon
+        istatistikleri) ve DraftKings toplam gol oranlarıyla karşılaştırılır. Yüzdeler model
+        olasılığıdır; kesin sonuç garantisi yoktur, bahis kararı size aittir.
       </p>
 
-      <BottomNav />
+      <KeepWarm />
     </div>
   );
 }
