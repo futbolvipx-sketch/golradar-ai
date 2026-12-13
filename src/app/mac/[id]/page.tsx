@@ -44,7 +44,7 @@ export default async function MatchPage({ params }: PageProps) {
     ...(match.cornerPick
       ? [{ key: "korner", title: "Korner Üst", label: match.cornerPick.label, value: match.cornerPick.probability }]
       : []),
-    ...["1.5 Üst", "2.5 Üst"].map((label) => {
+    ...["2.5 Üst"].map((label) => {
       const found = match.markets.find((market) => market.label === label);
       return { key: label.replace(".", "-").replace(" ", "-"), title: label, label, value: found?.probability ?? 0 };
     }),

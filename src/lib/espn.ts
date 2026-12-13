@@ -644,10 +644,39 @@ export interface LiveEvent {
   teamId: string | null;
 }
 
+/** Son 5 maç (ESPN summary.lastFiveGames) — gerçek sonuçlar */
+export interface RecentForm {
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  /** Son 5 maçta 2.5 üst gelen maç sayısı */
+  over25: number;
+  /** Son 5 maçta karşılıklı gol olan maç sayısı */
+  btts: number;
+  scores: string[];
+}
+
+export const EMPTY_FORM: RecentForm = {
+  played: 0,
+  wins: 0,
+  draws: 0,
+  losses: 0,
+  goalsFor: 0,
+  goalsAgainst: 0,
+  over25: 0,
+  btts: 0,
+  scores: [],
+};
+
 export interface MatchSummary {
   homeStats: LiveTeamStats;
   awayStats: LiveTeamStats;
   events: LiveEvent[];
+  /** Her iki takımın son 5 maçı (gerçek) */
+  lastFive: { home: RecentForm; away: RecentForm };
 }
 
 interface RawSummary {
@@ -663,6 +692,18 @@ interface RawSummary {
     text?: string;
     team?: { id?: string };
   }[];
+  lastFiveGames?: {
+    team?: { id?: string };
+    events?: {
+      gameDate?: string;
+      score?: string;
+      gameResult?: string;
+      homeTeamId?: string;
+      awayTeamId?: string;
+      homeTeamScore?: string;
+      awayTeamScore?: string;
+    }[];
+  }[];
 }
 
 const EMPTY_STATS: LiveTeamStats = {
@@ -676,10 +717,11 @@ const EMPTY_STATS: LiveTeamStats = {
 export async function fetchMatchSummary(
   leagueSlug: string,
   eventId: string,
+  revalidate = 30,
 ): Promise<MatchSummary | null> {
   const data = await espnJson<RawSummary>(
     `${ESPN_BASE}/${leagueSlug}/summary?event=${eventId}`,
-    30,
+    revalidate,
   );
   if (!data) return null;
 
@@ -703,15 +745,62 @@ export async function fetchMatchSummary(
   const teams = data.boxscore?.teams ?? [];
   const [first, second] = teams;
 
+  const formFor = (teamId: string | undefined): RecentForm => {
+    if (!teamId) return EMPTY_FORM;
+    const entry = (data.lastFiveGames ?? []).find(
+      (item) => String(item.team?.id ?? "") === teamId,
+    );
+    const games = entry?.events ?? [];
+    if (games.length === 0) return EMPTY_FORM;
+
+    let wins = 0;
+    let draws = 0;
+    let losses = 0;
+    let goalsFor = 0;
+    let goalsAgainst = 0;
+    let over25 = 0;
+    let btts = 0;
+    const scores: string[] = [];
+
+    for (const game of games) {
+      const homeId = String(game.homeTeamId ?? "");
+      const awayId = String(game.awayTeamId ?? "");
+      const homeScore = Number.parseInt(game.homeTeamScore ?? "", 10);
+      const awayScore = Number.parseInt(game.awayTeamScore ?? "", 10);
+      if (!Number.isFinite(homeScore) || !Number.isFinite(awayScore)) continue;
+      const isHome = homeId === teamId;
+      const isAway = awayId === teamId;
+      if (!isHome && !isAway) continue;
+      const scored = isHome ? homeScore : awayScore;
+      const conceded = isHome ? awayScore : homeScore;
+      goalsFor += scored;
+      goalsAgainst += conceded;
+      if (scored > conceded) wins += 1;
+      else if (scored === conceded) draws += 1;
+      else losses += 1;
+      if (scored + conceded > 2.5) over25 += 1;
+      if (scored > 0 && conceded > 0) btts += 1;
+      scores.push(`${scored}-${conceded}`);
+    }
+
+    const played = wins + draws + losses;
+    if (played === 0) return EMPTY_FORM;
+    return { played, wins, draws, losses, goalsFor, goalsAgainst, over25, btts, scores };
+  };
+
+  const homeId = first?.team?.id ? String(first.team.id) : undefined;
+  const awayId = second?.team?.id ? String(second.team.id) : undefined;
+
   return {
     homeStats: statsFor(first),
     awayStats: statsFor(second),
-    events: (data.keyEvents ?? []).slice(-8).map((event) => ({
+    events: (data.keyEvents ?? []).map((event) => ({
       clock: event.clock?.displayValue ?? "",
       type: event.type?.text ?? "",
       text: event.text ?? "",
       teamId: event.team?.id ? String(event.team.id) : null,
     })),
+    lastFive: { home: formFor(homeId), away: formFor(awayId) },
   };
 }
 

@@ -18,6 +18,40 @@ const ITEMS = [
     ),
   },
   {
+    href: "/kuponlar",
+    label: "Kuponlar",
+    icon: (
+      <>
+        <path
+          d="M4 9.5a2.5 2.5 0 010-5h16a2.5 2.5 0 010 5v0a2.5 2.5 0 000 5v0a2.5 2.5 0 010 5H4a2.5 2.5 0 010-5v0a2.5 2.5 0 000-5v0z"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinejoin="round"
+        />
+        <path d="M9 8v8M14 8v8" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" opacity="0.6" />
+      </>
+    ),
+  },
+  {
+    href: "/ilk-yari",
+    label: "İY 1.5",
+    icon: (
+      <>
+        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        <path
+          d="M12 3.5v8.5H20"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
+      </>
+    ),
+  },
+  {
     href: "/guvenilir",
     label: "Maç Önü",
     icon: (
@@ -29,34 +63,9 @@ const ITEMS = [
     ),
   },
   {
-    href: "/korner",
-    label: "Korner",
-    icon: (
-      <>
-        <path d="M6 21V4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        <path d="M6 4.5h11l-2.4 4 2.4 4H6z" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" />
-      </>
-    ),
-  },
-  {
-    href: "/ilk-yari",
-    label: "İY Gol",
-    icon: (
-      <>
-        <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        <path d="M12 3.5v8.5H20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
-        <circle cx="12" cy="12" r="1.6" fill="currentColor" />
-      </>
-    ),
-  },
-  {
     href: "/basar",
     label: "Başarı",
-    icon: (
-      <>
-        <path d="M7 20V11M12 20V5M17 20v-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-      </>
-    ),
+    icon: <path d="M7 20V11M12 20V5M17 20v-6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />,
   },
 ];
 

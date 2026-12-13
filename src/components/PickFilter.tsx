@@ -8,20 +8,21 @@ export interface FilterRow {
   title: string;
   sub: string;
   kickoff: string;
-  over15: number;
   over25: number;
-  corner: number;
-  cornerLabel: string;
-  goalScore: number;
-  cornerScore: number;
+  corner75: number;
+  corner85: number;
+  corner95: number;
+  ht15: number;
   confidence: number;
 }
 
 const MODES = [
   { key: "tumu", label: "Tümü" },
-  { key: "15", label: "1.5 Üst" },
-  { key: "25", label: "2.5 Üst" },
-  { key: "korner", label: "Korner Üst" },
+  { key: "over25", label: "2.5 Üst" },
+  { key: "c75", label: "7.5 Korner" },
+  { key: "c85", label: "8.5 Korner" },
+  { key: "c95", label: "9.5 Korner" },
+  { key: "ht15", label: "İY 1.5 Üst" },
 ] as const;
 
 type Mode = (typeof MODES)[number]["key"];
@@ -39,15 +40,17 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
 
   const sorted = useMemo(() => {
     const list = [...rows];
-    if (mode === "15") return list.sort((a, b) => b.over15 - a.over15 || b.goalScore - a.goalScore);
-    if (mode === "25") return list.sort((a, b) => b.over25 - a.over25 || b.goalScore - a.goalScore);
-    if (mode === "korner") return list.sort((a, b) => b.corner - a.corner || b.cornerScore - a.cornerScore);
-    return list.sort((a, b) => Math.max(b.over15, b.over25, b.corner) - Math.max(a.over15, a.over25, a.corner));
+    if (mode === "over25") return list.sort((a, b) => b.over25 - a.over25);
+    if (mode === "c75") return list.sort((a, b) => b.corner75 - a.corner75);
+    if (mode === "c85") return list.sort((a, b) => b.corner85 - a.corner85);
+    if (mode === "c95") return list.sort((a, b) => b.corner95 - a.corner95);
+    if (mode === "ht15") return list.sort((a, b) => b.ht15 - a.ht15);
+    return list.sort((a, b) => b.over25 - a.over25);
   }, [rows, mode]);
 
   return (
     <div className="pfilter">
-      <div className="msw-bar is-compact" role="tablist" aria-label="Öneri filtresi">
+      <div className="msw-bar is-dense" role="tablist" aria-label="Öneri filtresi">
         {MODES.map((item) => (
           <button
             key={item.key}
@@ -69,13 +72,15 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
       <div className="stack">
         {sorted.map((row, index) => {
           const main =
-            mode === "15"
-              ? { label: "1.5 Üst", value: pct(row.over15) }
-              : mode === "25"
-                ? { label: "2.5 Üst", value: pct(row.over25) }
-                : mode === "korner"
-                  ? { label: row.cornerLabel, value: pct(row.corner) }
-                  : { label: "1.5 Üst", value: pct(row.over15) };
+            mode === "c75"
+              ? { label: "7.5 Korner", value: pct(row.corner75) }
+              : mode === "c85"
+                ? { label: "8.5 Korner", value: pct(row.corner85) }
+                : mode === "c95"
+                  ? { label: "9.5 Korner", value: pct(row.corner95) }
+                  : mode === "ht15"
+                    ? { label: "İY 1.5 Üst", value: pct(row.ht15) }
+                    : { label: "2.5 Üst", value: pct(row.over25) };
           return (
             <Link className="pick-row" key={row.id} href={`/mac/${row.id}`}>
               <span className="rank-badge" style={{ fontSize: "0.68rem" }}>
@@ -87,11 +92,11 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
                   {row.kickoff} · {row.sub}
                 </span>
                 <span className="prow-chips">
-                  <i className={mode === "15" ? "is-hot" : ""}>1.5 %{pct(row.over15)}</i>
-                  <i className={mode === "25" ? "is-hot" : ""}>2.5 %{pct(row.over25)}</i>
-                  <i className={mode === "korner" ? "is-hot" : ""}>
-                    {row.cornerLabel.replace(" korner", "")} %{pct(row.corner)}
-                  </i>
+                  <i className={mode === "over25" ? "is-hot" : ""}>2.5 %{pct(row.over25)}</i>
+                  <i className={mode === "c75" ? "is-hot" : ""}>7.5k %{pct(row.corner75)}</i>
+                  <i className={mode === "c85" ? "is-hot" : ""}>8.5k %{pct(row.corner85)}</i>
+                  <i className={mode === "c95" ? "is-hot" : ""}>9.5k %{pct(row.corner95)}</i>
+                  <i className={mode === "ht15" ? "is-hot" : ""}>İY1.5 %{pct(row.ht15)}</i>
                 </span>
               </span>
               <span className="pick-right">

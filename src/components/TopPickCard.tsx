@@ -10,8 +10,10 @@ interface TopPickCardProps {
   rank: number;
   /** gol: 1.5 / 2.5 üst analizi · korner: korner üst analizi */
   mode: "gol" | "korner";
-  /** gol modunda hangi hat öne çıkarılıyor */
-  line?: 1.5 | 2.5;
+  /** gol modunda hangi hat öne çıkarılıyor (yalnız 2.5) */
+  line?: 2.5;
+  /** korner modunda hangi hat öne çıkarılıyor */
+  cornerLine?: 7.5 | 8.5 | 9.5;
   /** Maçın güncel durumu (kilitli liste) */
   status?: { state: MatchState; score: string; minute: number | null } | null;
 }
@@ -28,13 +30,17 @@ function Bar({ label, value, best }: { label: string; value: number; best: boole
   );
 }
 
-export function TopPickCard({ match, rank, mode, line, status }: TopPickCardProps) {
+export function TopPickCard({
+  match,
+  rank,
+  mode,
+  line,
+  cornerLine,
+  status,
+}: TopPickCardProps) {
   const isGoal = mode === "gol";
 
-  const goalLines = [1.5, 2.5].map((item) => ({
-    label: `${item} Üst`,
-    value: item === 1.5 ? match.goalProb.over15 : match.goalProb.over25,
-  }));
+  const goalLines = [{ label: "2.5 Üst", value: match.goalProb.over25 }];
   const fallbackGoal = [...goalLines].sort((a, b) => b.value - a.value)[0] ?? null;
   const requested = line ? goalLines.find((item) => item.label === `${line} Üst`) : null;
   const goalBest = requested
@@ -43,8 +49,10 @@ export function TopPickCard({ match, rank, mode, line, status }: TopPickCardProp
       ? { label: match.goalRec.label, value: match.goalRec.probability }
       : { label: fallbackGoal?.label ?? "—", value: fallbackGoal?.value ?? 0 };
 
-  const cornerLines = (match.cornerLines ?? []).filter((line) => [7.5, 8.5, 9.5, 10.5].includes(line.line));
-  const corner = match.cornerPick;
+  const cornerLines = (match.cornerLines ?? []).filter((item) => [7.5, 8.5, 9.5].includes(item.line));
+  const corner = cornerLine
+    ? (match.cornerLines.find((item) => item.line === cornerLine) ?? match.cornerPick)
+    : match.cornerPick;
 
   const homeFor = match.teamStats?.home ? match.teamStats.home.cornersWon / match.teamStats.home.played : null;
   const awayAgainst = match.teamStats?.away ? match.teamStats.away.cornersLost / match.teamStats.away.played : null;
@@ -60,6 +68,7 @@ export function TopPickCard({ match, rank, mode, line, status }: TopPickCardProp
           {match.league.flag} {match.league.shortName}
           <em>{formatKickoffShort(match.kickoff)}</em>
           {isGoal && line ? <em className="pc-line-tag">{line} ÜST</em> : null}
+          {!isGoal && cornerLine ? <em className="pc-line-tag">{cornerLine} KORNER</em> : null}
           {status && status.state === "post" ? (
             <em className="pc-state">Bitti {status.score}</em>
           ) : status && status.state === "in" ? (
@@ -134,7 +143,7 @@ export function TopPickCard({ match, rank, mode, line, status }: TopPickCardProp
         <span className="pc-conf">
           {isGoal
             ? `Model güveni ${match.prediction.confidence} · korner ${corner ? Math.round(corner.probability * 100) : "—"}%`
-            : `Model güveni ${match.prediction.confidence} · gol ${Math.round(goalBest.value * 100)}%`}
+            : `Model güveni ${match.prediction.confidence} · 2.5 üst ${Math.round(match.goalProb.over25 * 100)}%`}
         </span>
       </footer>
     </article>

@@ -1,33 +1,24 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 import { BottomNav } from "@/components/BottomNav";
-import { Crest } from "@/components/Crest";
+import { FirstHalfCard } from "@/components/FirstHalfCard";
 import { SectionHeader } from "@/components/SectionHeader";
 import { TopBar } from "@/components/TopBar";
 import { firstHalfBoard, getLockedBoards, getTodayFeed } from "@/lib/feed";
-import { formatKickoffShort } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "İlk Yarı Gol",
-  description:
-    "Maç önü ilk yarıda gol olma ihtimali en yüksek maçlar, yüzdeye göre sıralı ve gerekçeleriyle.",
+  title: "İY 1.5 Üst Gol",
+  description: "İlk yarıda 1.5 üst gol (2+ gol) ihtimali en yüksek maç önü maçlar, sıralı ve gerekçeli.",
 };
-
-function tone(probability: number): "hot" | "warm" | "calm" {
-  if (probability >= 0.78) return "hot";
-  if (probability >= 0.68) return "warm";
-  return "calm";
-}
 
 export default async function FirstHalfPage() {
   const feed = await getTodayFeed();
   const boards = await getLockedBoards();
-  const lockedIds = new Set(boards.firstHalf.map((pick) => pick.match.id));
+  const lockedIds = new Set(boards.ht15.map((pick) => pick.match.id));
   const rows = firstHalfBoard(feed.matches, 20);
-  const strong = rows.filter((row) => row.probability >= 0.75).length;
+  const strong = rows.filter((row) => row.probability >= 0.5).length;
 
   return (
     <div className="app">
@@ -35,10 +26,10 @@ export default async function FirstHalfPage() {
 
       <div className="page-head">
         <div>
-          <h1 className="page-title">İlk Yarı Gol</h1>
+          <h1 className="page-title">İY 1.5 Üst Gol</h1>
           <p className="page-sub">
-            {feed.dateLabel} · ilk yarıda en az 1 gol olasılığı; ana sayfadaki ilk 3 kilitli, bu
-            sayfa güncel sıralama
+            {feed.dateLabel} · ilk yarıda 2+ gol olasılığı, yüksekten aşağıya · ana sayfadaki ilk 3
+            kilitli
           </p>
         </div>
       </div>
@@ -60,7 +51,7 @@ export default async function FirstHalfPage() {
                 </em>
               </div>
               <div className="mini-card">
-                <span>%75 ve üzeri</span>
+                <span>%50 ve üzeri</span>
                 <b>{strong}</b>
                 <em>{rows.length} maç önü içinde</em>
               </div>
@@ -69,72 +60,30 @@ export default async function FirstHalfPage() {
             <SectionHeader title="Sıralama" note={`${rows.length} maç`} />
 
             <div className="stack">
-              {rows.map((row, index) => {
-                const match = row.match;
-                const value = Math.round(row.probability * 100);
-                return (
-                  <article className={`fh-card is-${tone(row.probability)}`} key={match.id}>
-                    <header className="fh-head">
-                      <span className="pc-rank">{index + 1}</span>
-                      <span className="fh-teams">
-                        <span className="fh-title">
-                          <Crest
-                            logo={match.home.logo}
-                            abbreviation={match.home.abbreviation}
-                            name={match.home.name}
-                            size="sm"
-                          />
-                          {match.home.shortName} - {match.away.shortName}
-                          <Crest
-                            logo={match.away.logo}
-                            abbreviation={match.away.abbreviation}
-                            name={match.away.name}
-                            size="sm"
-                          />
-                        </span>
-                        <span className="fh-sub">
-                          {formatKickoffShort(match.kickoff)} · {match.league.flag}{" "}
-                          {match.league.shortName}
-                          {lockedIds.has(match.id) ? " · kilitli 3'lüde" : ""}
-                        </span>
-                      </span>
-                      <span className="fh-pct">
-                        <b>{value}%</b>
-                        <em>İY gol</em>
-                      </span>
-                    </header>
-
-                    <div className="fh-track" aria-hidden="true">
-                      <i style={{ width: `${Math.max(4, Math.min(100, value))}%` }} />
-                    </div>
-
-                    <p className="fh-lambda">
-                      İlk yarı gol beklentisi <b>{row.lambda.toFixed(2)}</b> · maç geneli 1.5 üst %
-                      {Math.round(match.goalProb.over15 * 100)}
-                    </p>
-
-                    <ul className="fh-reasons">
-                      {row.reasons.map((reason) => (
-                        <li key={reason}>{reason}</li>
-                      ))}
-                    </ul>
-
-                    <Link className="pc-link" href={`/mac/${match.id}`}>
-                      Detaylı analiz →
-                    </Link>
-                  </article>
-                );
-              })}
+              {rows.map((row, index) => (
+                <FirstHalfCard
+                  key={row.match.id}
+                  match={row.match}
+                  rank={index + 1}
+                  probability={row.probability}
+                  lambda={row.lambda}
+                  reasons={[
+                    ...row.reasons,
+                    lockedIds.has(row.match.id) ? "Ana sayfadaki kilitli 3'lüde yer alıyor." : "",
+                  ].filter(Boolean)}
+                  maxReasons={5}
+                />
+              ))}
             </div>
           </>
         )}
       </main>
 
       <p className="disclaimer">
-        <b>Nasıl hesaplanıyor?</b> Modelin toplam gol beklentisi (xG) DraftKings toplam gol oranıyla
-        harmanlanır; gollerin yaklaşık <b>%46</b>&apos;sı ilk yarıda atıldığı için ilk yarı beklentisi
-        bu değerin %46&apos;sı alınarak bulunur. Ardından Poisson dağılımıyla &quot;ilk yarıda en az 1
-        gol&quot; olasılığı hesaplanır. Yüzdeler olasılıktır, kesin sonuç garantisi değildir.
+        <b>Nasıl hesaplanıyor?</b> Harmanlanmış toplam gol beklentisi (xG; piyasa varsa model %68 /
+        piyasa %32) alınır, gollerin yaklaşık %46&apos;sı ilk yarıda atıldığı için ilk yarı beklentisi
+        λ/2 = λ × 0.46 olur. Ardından Poisson ile ilk yarıda <b>2 veya daha fazla gol</b> olasılığı
+        hesaplanır: P = 1 − e^(−λ)(1 + λ). Yüzdeler olasılıktır, garanti değildir.
       </p>
 
       <BottomNav />

@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { AlertItem } from "@/lib/types";
+import type { NotificationItem } from "@/lib/coupons";
 
-const STORAGE_ON = "golradar-alerts-on";
-const STORAGE_SEEN = "golradar-alerts-seen";
-const POLL_MS = 60_000;
+const STORAGE_ON = "polattips-notify-on";
+const STORAGE_SEEN = "polattips-notify-seen";
+const POLL_MS = 120_000;
 
 function readSeen(): string[] {
   try {
@@ -26,39 +26,37 @@ function writeSeen(ids: string[]): void {
 }
 
 /**
- * Gol sinyali bildirim düğmesi: %75 üzeri yeni bir sinyal düştüğünde
- * tarayıcı bildirimi gönderir, izin yoksa uygulama içi uyarı gösterir.
+ * Kupon bildirimleri: yeni kupon hazırlandığında, kupon başladığında ve
+ * sonuçlandığında haber verir. Açıkken tarayıcı bildirimi de gönderir.
  */
 export function AlertBell() {
   const [enabled, setEnabled] = useState(false);
   const [open, setOpen] = useState(false);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [items, setItems] = useState<NotificationItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [support, setSupport] = useState(true);
   const seenRef = useRef<string[]>([]);
 
   const load = useCallback(async (notify: boolean) => {
     try {
-      const response = await fetch("/api/alerts", { cache: "no-store" });
+      const response = await fetch("/api/notifications", { cache: "no-store" });
       if (!response.ok) return;
-      const data = (await response.json()) as { alerts: AlertItem[] };
-      setAlerts(data.alerts ?? []);
+      const data = (await response.json()) as { items: NotificationItem[] };
+      const list = data.items ?? [];
+      setItems(list);
 
       if (!notify) return;
-      const ids = (data.alerts ?? []).map((a) => a.id);
-      const fresh = (data.alerts ?? []).filter((a) => !seenRef.current.includes(a.id));
-      seenRef.current = [...seenRef.current, ...ids].slice(-200);
+      const fresh = list.filter((item) => !seenRef.current.includes(item.id));
+      if (fresh.length === 0) return;
+      seenRef.current = [...seenRef.current, ...list.map((item) => item.id)].slice(-200);
       writeSeen(seenRef.current);
 
-      if (fresh.length === 0) return;
       const lead = fresh[0];
       if (!lead) return;
-      const text = `${lead.home} - ${lead.away} · ${lead.label} %${Math.round(lead.probability * 100)}`;
-      setToast(`Yeni gol sinyali: ${text}`);
+      setToast(`${lead.title}`);
       window.setTimeout(() => setToast(null), 12_000);
-
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("GOL RADAR AI · Gol sinyali", { body: text, tag: lead.id });
+        new Notification("PolatTips", { body: `${lead.title} · ${lead.body}`, tag: lead.id });
       }
     } catch {
       /* ağ hatası — sessiz */
@@ -93,25 +91,26 @@ export function AlertBell() {
           /* yoksay */
         }
       }
-      // Açılışta mevcut sinyalleri "görüldü" say, sadece yenileri bildir
       await load(false);
-      seenRef.current = alerts.map((a) => a.id);
-      writeSeen(seenRef.current);
-      setToast("Bildirimler açık · %75 üzeri yeni gol sinyallerinde haber vereceğim");
-      window.setTimeout(() => setToast(null), 8_000);
+      setToast("Bildirimler açık · yeni kupon, kupon başlangıcı ve sonuçlarda haber vereceğim");
+      window.setTimeout(() => setToast(null), 8000);
     }
     setOpen(false);
   }
 
-  const top = alerts[0];
+  const unseen = items.filter((item) => !seenRef.current.includes(item.id)).length;
 
   return (
     <div className="alert-wrap">
       <button
         type="button"
         className={`icon-btn ${enabled ? "is-on" : ""}`}
-        onClick={() => setOpen((value) => !value)}
-        aria-label="Gol sinyali bildirimleri"
+        onClick={() => {
+          setOpen((value) => !value);
+          seenRef.current = items.map((item) => item.id);
+          writeSeen(seenRef.current);
+        }}
+        aria-label="Kupon bildirimleri"
         aria-expanded={open}
       >
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
@@ -124,42 +123,36 @@ export function AlertBell() {
           />
           <path d="M10 19a2.2 2.2 0 004 0" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
-        {alerts.length > 0 ? <span className="badge-count">{alerts.length}</span> : null}
+        {unseen > 0 ? <span className="badge-count">{unseen}</span> : null}
       </button>
 
       {open ? (
         <div className="alert-panel">
           <div className="alert-head">
-            <b>Gol sinyali bildirimi</b>
+            <b>Kupon bildirimleri</b>
             <button type="button" className={`switch ${enabled ? "is-on" : ""}`} onClick={toggle}>
               {enabled ? "Açık" : "Kapalı"}
             </button>
           </div>
           <p className="alert-note">
-            %75 ve üzeri gol sinyali düşen maçlar. Açıkken dakikada bir kontrol eder
-            {support ? "" : " (bu tarayıcı bildirimi desteklemiyor)"}.
+            Yeni kupon hazırlandığında, kupon başladığında ve sonuçlandığında haber verir. Açıkken 2
+            dakikada bir kontrol eder{support ? "" : " (bu tarayıcı bildirimi desteklemiyor)"}.
           </p>
-          {alerts.length === 0 ? (
-            <p className="alert-empty">Şu an %75 üzeri gol sinyali yok.</p>
+          {items.length === 0 ? (
+            <p className="alert-empty">Henüz bildirim yok.</p>
           ) : (
             <ul className="alert-list">
-              {alerts.slice(0, 6).map((alert) => (
-                <li key={alert.id}>
+              {items.slice(0, 8).map((item) => (
+                <li key={item.id}>
                   <span>
-                    {alert.home} - {alert.away}
-                    <em>
-                      {alert.league}
-                      {alert.minute ? ` · ${alert.minute}'` : ""}
-                    </em>
+                    {item.title}
+                    <em>{item.body}</em>
                   </span>
-                  <b>
-                    {alert.label} %{Math.round(alert.probability * 100)}
-                  </b>
+                  <b>{new Date(item.at).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}</b>
                 </li>
               ))}
             </ul>
           )}
-          {top ? <p className="alert-note">En güçlü: {top.home} - {top.away}</p> : null}
         </div>
       ) : null}
 

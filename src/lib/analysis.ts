@@ -174,8 +174,8 @@ function poissonOver(lambda: number, line: number): number {
 
 const CORNER_LINES = [7.5, 8.5, 9.5, 10.5, 11.5];
 const GOAL_LINES = [1.5, 2.5, 3.5];
-/** Öneri olarak sunulan gol hatları — sadece 1.5 ve 2.5 üst */
-const GOAL_REC_LINES = [1.5, 2.5];
+/** Öneri olarak sunulan maç toplam gol hattı — yalnızca 2.5 üst (1.5 üst tamamen kaldırıldı) */
+const GOAL_REC_LINES = [2.5];
 
 function buildCornerLines(expected: number): CornerLine[] {
   return CORNER_LINES.map((line) => ({
@@ -259,10 +259,17 @@ function calibrateGoals(
  */
 const FIRST_HALF_SHARE = 0.46;
 
-function firstHalfGoal(matchLambda: number): { probability: number; lambda: number } {
+function firstHalfGoal(matchLambda: number): {
+  probability: number;
+  over15: number;
+  lambda: number;
+} {
   const halfLambda = Math.max(0.15, matchLambda * FIRST_HALF_SHARE);
+  const noGoal = Math.exp(-halfLambda);
   return {
-    probability: Math.min(0.97, Math.max(0.12, 1 - Math.exp(-halfLambda))),
+    probability: Math.min(0.97, Math.max(0.12, 1 - noGoal)),
+    // İY 1.5 ÜST = ilk yarıda 2 veya daha fazla gol
+    over15: Math.min(0.9, Math.max(0.03, 1 - noGoal * (1 + halfLambda))),
     lambda: Math.round(halfLambda * 100) / 100,
   };
 }
@@ -273,9 +280,7 @@ function preMatchPick(prediction: Prediction, event: EspnEvent): Pick {
     { market: "1X2", label: `MS 1 · ${event.home.team.shortName}`, probability: prediction.homeWin, confidence },
     { market: "1X2", label: "MS X", probability: prediction.draw, confidence },
     { market: "1X2", label: `MS 2 · ${event.away.team.shortName}`, probability: prediction.awayWin, confidence },
-    { market: "Gol", label: "1.5 Üst", probability: prediction.over15, confidence },
     { market: "Gol", label: "2.5 Üst", probability: prediction.over25, confidence },
-    { market: "Gol", label: "3.5 Üst", probability: prediction.over35, confidence },
     { market: "Gol", label: "2.5 Alt", probability: 1 - prediction.over25, confidence },
     { market: "KG", label: "Karşılıklı gol var", probability: prediction.btts, confidence },
     { market: "KG", label: "KG yok", probability: 1 - prediction.btts, confidence },
@@ -487,7 +492,7 @@ export function analyzeEvent(
             { market: "1X2", label: `MS 2 · ${away.shortName}`, probability: live.awayWin, confidence: pick.confidence },
           ]
         : []),
-      ...GOAL_LINES.map((line) => ({
+      ...GOAL_LINES.filter((line) => line === 2.5).map((line) => ({
         market: "Gol",
         label: `${line} Üst`,
         probability: goalProbabilities[line] ?? 0,
@@ -540,9 +545,7 @@ export function analyzeEvent(
     { market: "1X2", label: `MS 1 · ${home.shortName}`, probability: prediction.homeWin, confidence: prediction.confidence },
     { market: "1X2", label: "MS X", probability: prediction.draw, confidence: prediction.confidence },
     { market: "1X2", label: `MS 2 · ${away.shortName}`, probability: prediction.awayWin, confidence: prediction.confidence },
-    { market: "Gol", label: "1.5 Üst", probability: calibrated.over15, confidence: prediction.confidence },
     { market: "Gol", label: "2.5 Üst", probability: calibrated.over25, confidence: prediction.confidence },
-    { market: "Gol", label: "3.5 Üst", probability: calibrated.over35, confidence: prediction.confidence },
     { market: "Gol", label: "2.5 Alt", probability: 1 - calibrated.over25, confidence: prediction.confidence },
     { market: "KG", label: "Karşılıklı gol var", probability: prediction.btts, confidence: prediction.confidence },
     { market: "KG", label: "KG yok", probability: 1 - prediction.btts, confidence: prediction.confidence },

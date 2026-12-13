@@ -5,16 +5,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "PolatTips — Maç önü gol (1.5/2.5 üst) ve korner üstü analizi",
+    default: "PolatTips — 3 saatlik kuponlar · 2.5 üst gol, korner üst ve İY 1.5 üst",
     template: "%s · PolatTips",
   },
   description:
-    "PolatTips: günün maç önü fikstürü ESPN verisiyle analiz edilir. En güvenilir 1.5 üst, 2.5 üst ve korner üst önerileri, gerekçeleri ve yüzdeleriyle birlikte.",
+    "PolatTips: günün maçları ESPN verisiyle analiz edilir; 3 saatlik dönemler için 2-3 maçlık kuponlar. 2.5 üst gol, 7.5/8.5/9.5 üst korner ve ilk yarı 1.5 üst gol.",
   applicationName: "PolatTips",
-  keywords: ["futbol tahmin", "maç önü analiz", "gol üstü", "korner", "xG", "PolatTips"],
+  keywords: ["futbol tahmin", "kupon", "2.5 üst", "korner üst", "ilk yarı gol", "PolatTips"],
   openGraph: {
     title: "PolatTips",
-    description: "Günün maç önü fikstürü: en güvenilir 1.5 üst, 2.5 üst ve korner üst önerileri.",
+    description: "3 saatlik dönem kuponları: 2.5 üst gol, korner üst hatları ve ilk yarı 1.5 üst gol.",
     type: "website",
   },
   icons: { icon: "/icon.svg" },

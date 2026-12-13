@@ -12,12 +12,12 @@ function statusText(match: AnalyzedMatch): { minute: string | null; text: string
   if (match.state === "post") {
     return { minute: null, text: "Maç sonu · model değerlendirmesi" };
   }
-  const p15 = Math.round(match.goalProb.over15 * 100);
   const p25 = Math.round(match.goalProb.over25 * 100);
+  const ht = Math.round(match.firstHalf.over15 * 100);
   const corner = match.cornerPick;
   return {
     minute: null,
-    text: `${formatKickoffShort(match.kickoff)} · 1.5 üst %${p15} · 2.5 üst %${p25}${
+    text: `${formatKickoffShort(match.kickoff)} · 2.5 üst %${p25} · İY 1.5 üst %${ht}${
       corner ? ` · ${corner.label.replace(" korner", "")} korner %${Math.round(corner.probability * 100)}` : ""
     }`,
   };

@@ -42,7 +42,7 @@ export function FirstHalfCard({
         </span>
         <span className="fh-pct">
           <b>{value}%</b>
-          <em>İY gol</em>
+          <em>İY 1.5 üst</em>
         </span>
       </header>
 
@@ -51,8 +51,8 @@ export function FirstHalfCard({
       </div>
 
       <p className="fh-lambda">
-        İlk yarı gol beklentisi <b>{lambda.toFixed(2)}</b> · maç geneli 1.5 üst %
-        {Math.round(match.goalProb.over15 * 100)}
+        İlk yarı gol beklentisi <b>{lambda.toFixed(2)}</b> · maç geneli 2.5 üst %
+        {Math.round(match.goalProb.over25 * 100)}
       </p>
 
       {reasons.length > 0 ? (

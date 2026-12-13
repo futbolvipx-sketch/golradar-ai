@@ -3,9 +3,10 @@
 import { useEffect } from "react";
 
 /**
- * Sunucunun uyanık kalmasına yardım eder: sekme görünürken 3 dakikada bir
- * hafif /api/health isteği atılır. Render ücretsiz planı boşta uykuya geçtiği
- * için ilk tıklama 15-20 sn bekliyordu; bu istek o beklemeyi ortadan kaldırır.
+ * Sunucuyu uyanık tutar ve zamanlama görevini tetikler: sekme görünürken
+ * 3 dakikada bir /api/cron/tick çağrılır (kupon üretimi, durum güncellemesi,
+ * sonuç notlama). Render ücretsiz planı uyuduğu için ilk tıklama 15-20 sn
+ * bekliyordu; bu istek o beklemeyi ortadan kaldırır.
  */
 export function KeepWarm() {
   useEffect(() => {
@@ -13,7 +14,7 @@ export function KeepWarm() {
 
     const ping = () => {
       if (document.visibilityState !== "visible") return;
-      fetch("/api/health", { cache: "no-store" }).catch(() => {});
+      fetch("/api/cron/tick", { cache: "no-store" }).catch(() => {});
     };
 
     const start = () => {

@@ -11,7 +11,7 @@ export const revalidate = 0;
  */
 export async function GET() {
   const feed = await getTodayFeed();
-  // Canlı sinyal yok: yalnızca bugünün maç önü 1.5 / 2.5 üst önerileri (%75+)
+  // Yalnızca bugünün maç önü 2.5 üst önerileri (%75+) — 1.5 üst kaldırıldı
   const matches = feed.matches
     .filter(
       (match) =>

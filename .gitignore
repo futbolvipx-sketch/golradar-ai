@@ -26,3 +26,4 @@ coverage/
 .vercel
 render-cli/
 .board-lock.json
+.data

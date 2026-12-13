@@ -419,35 +419,34 @@ export function goalLineBoard(
 
 export interface FirstHalfRow {
   match: AnalyzedMatch;
+  /** İY 1.5 üst = ilk yarıda 2+ gol olasılığı */
   probability: number;
   lambda: number;
   reasons: string[];
 }
 
 /**
- * İlk yarıda gol olma ihtimali en yüksek maç önü maçlar (yüzdeye göre azalan).
- * Her satır için modelin gerekçeleri de üretilir.
+ * İlk yarı 1.5 üst (ilk yarıda 2+ gol) ihtimali en yüksek maç önü maçlar.
+ * Yüzdeye göre azalan sıralanır, her satır için modelin gerekçeleri üretilir.
  */
 export function firstHalfBoard(matches: AnalyzedMatch[], limit = 20): FirstHalfRow[] {
   return [...matches]
     .filter((match) => match.state === "pre")
     .sort(
       (a, b) =>
-        b.firstHalf.probability - a.firstHalf.probability ||
+        b.firstHalf.over15 - a.firstHalf.over15 ||
         b.prediction.xgHome + b.prediction.xgAway - (a.prediction.xgHome + a.prediction.xgAway),
     )
     .slice(0, limit)
     .map((match) => {
       const totalXg = match.prediction.xgHome + match.prediction.xgAway;
-      const p15 = Math.round(match.goalProb.over15 * 100);
-      const p25 = Math.round(match.goalProb.over25 * 100);
+      const lambda = match.firstHalf.lambda;
+      const over15 = match.firstHalf.over15;
       const reasons: string[] = [
-        `Toplam gol beklentisi ${totalXg.toFixed(2)} gol; bunun ${match.firstHalf.lambda.toFixed(
+        `İlk yarıda 2+ gol ihtimali %${Math.round(over15 * 100)}: toplam gol beklentisi ${totalXg.toFixed(
           2,
-        )} gollük kısmı ilk yarıya düşüyor → ilk yarıda gol gelmemesi ihtimali sadece ${Math.round(
-          (1 - match.firstHalf.probability) * 100,
-        )}%.`,
-        `Maç geneli hatlar: 1.5 üst %${p15}, 2.5 üst %${p25} — ilk yarı golü bunların öncü göstergesi.`,
+        )}, bunun ${lambda.toFixed(2)} gollük kısmı ilk yarıya düşüyor.`,
+        `Maç geneli 2.5 üst %${Math.round(match.goalProb.over25 * 100)} — yüksek gol beklentisi ilk yarıya da yansıyor.`,
         `xG dağılımı: ${match.home.shortName} ${match.prediction.xgHome.toFixed(2)} · ${
           match.away.shortName
         } ${match.prediction.xgAway.toFixed(2)} — form (eski→yeni): ${
@@ -457,18 +456,9 @@ export function firstHalfBoard(matches: AnalyzedMatch[], limit = 20): FirstHalfR
 
       if (match.odds) {
         reasons.push(
-          `${match.odds.provider} piyasası toplam ${match.odds.totalLine} çizgisinde üst tarafı %${Math.round(
+          `${match.odds.provider} piyasası toplam ${match.odds.totalLine} çizgisinde üstü %${Math.round(
             match.odds.over * 100,
           )} görüyor.`,
-        );
-      }
-
-      const ranks = [match.home.strength.rank, match.away.strength.rank].filter(
-        (rank): rank is number => typeof rank === "number" && rank > 0,
-      );
-      if (ranks.length === 2 && Math.min(...ranks) <= 6) {
-        reasons.push(
-          `Lig sıralaması: ${match.home.shortName} ${match.home.strength.rank}. · ${match.away.shortName} ${match.away.strength.rank}. — üst sıra takımları erken gol bulma eğiliminde.`,
         );
       }
 
@@ -478,17 +468,33 @@ export function firstHalfBoard(matches: AnalyzedMatch[], limit = 20): FirstHalfR
         reasons.push(
           `Maç başına şut: ${match.home.shortName} ${homeShots.toFixed(1)} · ${match.away.shortName} ${awayShots.toFixed(
             1,
-          )} — yüksek şut hacmi ilk yarı golünü destekliyor.`,
+          )} — yüksek şut hacmi erken golleri destekliyor.`,
         );
       }
 
-      return {
-        match,
-        probability: match.firstHalf.probability,
-        lambda: match.firstHalf.lambda,
-        reasons,
-      };
+      return { match, probability: over15, lambda, reasons };
     });
+}
+
+/**
+ * Belirli bir korner üst hattı (7.5 / 8.5 / 9.5) için en güvenilir maç önü maçlar.
+ */
+export function cornerLineBoard(
+  matches: AnalyzedMatch[],
+  line: 7.5 | 8.5 | 9.5,
+  limit = 3,
+  exclude: string[] = [],
+): AnalyzedMatch[] {
+  const probabilityOf = (match: AnalyzedMatch): number =>
+    match.cornerLines.find((item) => item.line === line)?.probability ?? 0;
+
+  const pool = [...matches]
+    .filter((match) => match.state === "pre" && probabilityOf(match) > 0)
+    .sort((a, b) => probabilityOf(b) - probabilityOf(a) || b.cornerScore - a.cornerScore);
+
+  const fresh = pool.filter((match) => !exclude.includes(match.id));
+  if (fresh.length >= limit) return fresh.slice(0, limit);
+  return [...fresh, ...pool.filter((match) => exclude.includes(match.id))].slice(0, limit);
 }
 
 /** Maç önü en güvenilir maçlar (gol + korner önerisi birlikte) */
@@ -570,10 +576,11 @@ export interface BoardPick {
 export interface LockedBoards {
   dateKey: string;
   lockedAt: string;
-  over15: BoardPick[];
   over25: BoardPick[];
-  corner: BoardPick[];
-  firstHalf: BoardPick[];
+  corner75: BoardPick[];
+  corner85: BoardPick[];
+  corner95: BoardPick[];
+  ht15: BoardPick[];
 }
 
 const LOCK_FILE = join(process.cwd(), ".board-lock.json");
@@ -585,7 +592,14 @@ function readLock(dateKey: string): LockedBoards | null {
     lockRead = true;
     try {
       const parsed = JSON.parse(readFileSync(LOCK_FILE, "utf8")) as LockedBoards;
-      if (parsed?.dateKey === dateKey) boardLock = parsed;
+      const complete =
+        Array.isArray(parsed?.over25) &&
+        Array.isArray(parsed?.corner75) &&
+        Array.isArray(parsed?.corner85) &&
+        Array.isArray(parsed?.corner95) &&
+        Array.isArray(parsed?.ht15) &&
+        (parsed.over25[0]?.match?.firstHalf?.over15 ?? 0) > 0;
+      if (parsed?.dateKey === dateKey && complete) boardLock = parsed;
     } catch {
       /* kilit dosyası yoksa sorun değil */
     }
@@ -619,38 +633,45 @@ function withStatus(lock: LockedBoards, feed: TodayFeed): LockedBoards {
   };
   return {
     ...lock,
-    over15: lock.over15.map(decorate),
     over25: lock.over25.map(decorate),
-    corner: lock.corner.map(decorate),
-    firstHalf: lock.firstHalf.map(decorate),
+    corner75: lock.corner75.map(decorate),
+    corner85: lock.corner85.map(decorate),
+    corner95: lock.corner95.map(decorate),
+    ht15: lock.ht15.map(decorate),
   };
 }
 
 /**
- * Günün kilitli listeleri: 1.5 üst (3), 2.5 üst (2), korner üst (2), ilk yarı gol (3).
- * Gün içinde ilk kez hesaplanır, sonra değişmez.
+ * Günün kilitli listeleri: 2.5 üst gol (2), 7.5 / 8.5 / 9.5 üst korner (2'şer),
+ * ilk yarı 1.5 üst gol (3). Gün içinde ilk kez hesaplanır, sonra değişmez.
  */
 export async function getLockedBoards(): Promise<LockedBoards> {
   const feed = await getTodayFeed();
   const cached = readLock(feed.dateKey);
-  if (cached && (cached.over15.length > 0 || cached.firstHalf.length > 0)) {
+  if (cached && (cached.over25.length > 0 || cached.ht15.length > 0)) {
     return withStatus(cached, feed);
   }
 
   const pre = feed.matches.filter((match) => match.state === "pre");
-  const over15 = goalLineBoard(pre, 1.5, 3);
   const over25 = goalLineBoard(pre, 2.5, 2);
-  const usedGoalIds = [...over15, ...over25].map((match) => match.id);
-  const corner = cornerTopBoard(pre, 2, usedGoalIds);
-  const firstHalf = firstHalfBoard(pre, 3);
+  const corner75 = cornerLineBoard(pre, 7.5, 2, over25.map((match) => match.id));
+  const corner85 = cornerLineBoard(pre, 8.5, 2, [...over25, ...corner75].map((match) => match.id));
+  const corner95 = cornerLineBoard(
+    pre,
+    9.5,
+    2,
+    [...over25, ...corner75, ...corner85].map((match) => match.id),
+  );
+  const ht15 = firstHalfBoard(pre, 3);
 
   const lock: LockedBoards = {
     dateKey: feed.dateKey,
     lockedAt: new Date().toISOString(),
-    over15: over15.map((match) => ({ match, status: null })),
     over25: over25.map((match) => ({ match, status: null })),
-    corner: corner.map((match) => ({ match, status: null })),
-    firstHalf: firstHalf.map((row) => ({ match: row.match, status: null, reasons: row.reasons })),
+    corner75: corner75.map((match) => ({ match, status: null })),
+    corner85: corner85.map((match) => ({ match, status: null })),
+    corner95: corner95.map((match) => ({ match, status: null })),
+    ht15: ht15.map((row) => ({ match: row.match, status: null, reasons: row.reasons })),
   };
   writeLock(lock);
   return withStatus(lock, feed);
@@ -658,7 +679,7 @@ export async function getLockedBoards(): Promise<LockedBoards> {
 
 /** Kilitli listelerin en iyi seçimleri (günlük analiz özeti) */
 export function dailyBest(lock: LockedBoards): BoardPick[] {
-  return [lock.over15[0], lock.over25[0], lock.corner[0], lock.firstHalf[0]].filter(
+  return [lock.over25[0], lock.corner75[0], lock.corner85[0], lock.corner95[0], lock.ht15[0]].filter(
     (pick): pick is BoardPick => Boolean(pick),
   );
 }
