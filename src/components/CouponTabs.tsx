@@ -67,7 +67,9 @@ function CouponCard({ coupon }: { coupon: Coupon }) {
     <article className="coupon">
       <header className="cp-head">
         <div className="cp-title">
-          <b>Kupon #{coupon.number}</b>
+          <b>
+            {coupon.kind === "corner" ? "Korner Kuponu" : "Gol Kuponu"} #{coupon.number}
+          </b>
           <em>{coupon.periodLabel} · {coupon.dateKey.slice(6, 8)}.{coupon.dateKey.slice(4, 6)}</em>
         </div>
         <span className={`cp-result ${result.cls}`}>{result.text}</span>

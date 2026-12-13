@@ -9,14 +9,14 @@ import { firstHalfBoard, getLockedBoards, getTodayFeed } from "@/lib/feed";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "İY 1.5 Üst Gol",
-  description: "İlk yarıda 1.5 üst gol (2+ gol) ihtimali en yüksek maç önü maçlar, sıralı ve gerekçeli.",
+  title: "İY 0.5 Üst Gol",
+  description: "İlk yarıda en az 1 gol ihtimali en yüksek maç önü maçlar, sıralı ve gerekçeli.",
 };
 
 export default async function FirstHalfPage() {
   const feed = await getTodayFeed();
   const boards = await getLockedBoards();
-  const lockedIds = new Set(boards.ht15.map((pick) => pick.match.id));
+  const lockedIds = new Set(boards.ht05.map((pick) => pick.match.id));
   const rows = firstHalfBoard(feed.matches, 20);
   const strong = rows.filter((row) => row.probability >= 0.5).length;
 
@@ -26,9 +26,9 @@ export default async function FirstHalfPage() {
 
       <div className="page-head">
         <div>
-          <h1 className="page-title">İY 1.5 Üst Gol</h1>
+          <h1 className="page-title">İY 0.5 Üst Gol</h1>
           <p className="page-sub">
-            {feed.dateLabel} · ilk yarıda 2+ gol olasılığı, yüksekten aşağıya · ana sayfadaki ilk 3
+            {feed.dateLabel} · ilk yarıda en az 1 gol olasılığı, yüksekten aşağıya · ana sayfadaki ilk 3
             kilitli
           </p>
         </div>

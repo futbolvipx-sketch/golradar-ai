@@ -9,20 +9,16 @@ export interface FilterRow {
   sub: string;
   kickoff: string;
   over25: number;
-  corner75: number;
   corner85: number;
-  corner95: number;
-  ht15: number;
+  ht05: number;
   confidence: number;
 }
 
 const MODES = [
   { key: "tumu", label: "Tümü" },
-  { key: "over25", label: "2.5 Üst" },
-  { key: "c75", label: "7.5 Korner" },
-  { key: "c85", label: "8.5 Korner" },
-  { key: "c95", label: "9.5 Korner" },
-  { key: "ht15", label: "İY 1.5 Üst" },
+  { key: "over25", label: "2.5 Üst Gol" },
+  { key: "c85", label: "8.5 Üst Korner" },
+  { key: "ht05", label: "İY 0.5 Üst" },
 ] as const;
 
 type Mode = (typeof MODES)[number]["key"];
@@ -41,10 +37,8 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
   const sorted = useMemo(() => {
     const list = [...rows];
     if (mode === "over25") return list.sort((a, b) => b.over25 - a.over25);
-    if (mode === "c75") return list.sort((a, b) => b.corner75 - a.corner75);
     if (mode === "c85") return list.sort((a, b) => b.corner85 - a.corner85);
-    if (mode === "c95") return list.sort((a, b) => b.corner95 - a.corner95);
-    if (mode === "ht15") return list.sort((a, b) => b.ht15 - a.ht15);
+    if (mode === "ht05") return list.sort((a, b) => b.ht05 - a.ht05);
     return list.sort((a, b) => b.over25 - a.over25);
   }, [rows, mode]);
 
@@ -72,15 +66,11 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
       <div className="stack">
         {sorted.map((row, index) => {
           const main =
-            mode === "c75"
-              ? { label: "7.5 Korner", value: pct(row.corner75) }
-              : mode === "c85"
-                ? { label: "8.5 Korner", value: pct(row.corner85) }
-                : mode === "c95"
-                  ? { label: "9.5 Korner", value: pct(row.corner95) }
-                  : mode === "ht15"
-                    ? { label: "İY 1.5 Üst", value: pct(row.ht15) }
-                    : { label: "2.5 Üst", value: pct(row.over25) };
+            mode === "c85"
+              ? { label: "8.5 Üst Korner", value: pct(row.corner85) }
+              : mode === "ht05"
+                ? { label: "İY 0.5 Üst", value: pct(row.ht05) }
+                : { label: "2.5 Üst Gol", value: pct(row.over25) };
           return (
             <Link className="pick-row" key={row.id} href={`/mac/${row.id}`}>
               <span className="rank-badge" style={{ fontSize: "0.68rem" }}>
@@ -93,10 +83,8 @@ export function PickFilter({ rows }: { rows: FilterRow[] }) {
                 </span>
                 <span className="prow-chips">
                   <i className={mode === "over25" ? "is-hot" : ""}>2.5 %{pct(row.over25)}</i>
-                  <i className={mode === "c75" ? "is-hot" : ""}>7.5k %{pct(row.corner75)}</i>
                   <i className={mode === "c85" ? "is-hot" : ""}>8.5k %{pct(row.corner85)}</i>
-                  <i className={mode === "c95" ? "is-hot" : ""}>9.5k %{pct(row.corner95)}</i>
-                  <i className={mode === "ht15" ? "is-hot" : ""}>İY1.5 %{pct(row.ht15)}</i>
+                  <i className={mode === "ht05" ? "is-hot" : ""}>İY0.5 %{pct(row.ht05)}</i>
                 </span>
               </span>
               <span className="pick-right">

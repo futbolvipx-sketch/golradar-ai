@@ -8,12 +8,12 @@ import type { AnalyzedMatch, MatchState } from "@/lib/types";
 interface TopPickCardProps {
   match: AnalyzedMatch;
   rank: number;
-  /** gol: 1.5 / 2.5 üst analizi · korner: korner üst analizi */
+  /** gol: 2.5 üst analizi · korner: 8.5 üst analizi */
   mode: "gol" | "korner";
   /** gol modunda hangi hat öne çıkarılıyor (yalnız 2.5) */
   line?: 2.5;
   /** korner modunda hangi hat öne çıkarılıyor */
-  cornerLine?: 7.5 | 8.5 | 9.5;
+  cornerLine?: 8.5;
   /** Maçın güncel durumu (kilitli liste) */
   status?: { state: MatchState; score: string; minute: number | null } | null;
 }
@@ -49,7 +49,7 @@ export function TopPickCard({
       ? { label: match.goalRec.label, value: match.goalRec.probability }
       : { label: fallbackGoal?.label ?? "—", value: fallbackGoal?.value ?? 0 };
 
-  const cornerLines = (match.cornerLines ?? []).filter((item) => [7.5, 8.5, 9.5].includes(item.line));
+  const cornerLines = (match.cornerLines ?? []).filter((item) => item.line === 8.5);
   const corner = cornerLine
     ? (match.cornerLines.find((item) => item.line === cornerLine) ?? match.cornerPick)
     : match.cornerPick;

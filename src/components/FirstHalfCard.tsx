@@ -42,7 +42,7 @@ export function FirstHalfCard({
         </span>
         <span className="fh-pct">
           <b>{value}%</b>
-          <em>İY 1.5 üst</em>
+          <em>İY 0.5 üst</em>
         </span>
       </header>
 

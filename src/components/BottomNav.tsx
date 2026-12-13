@@ -35,7 +35,7 @@ const ITEMS = [
   },
   {
     href: "/ilk-yari",
-    label: "İY 1.5",
+    label: "İY 0.5",
     icon: (
       <>
         <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" strokeWidth="1.6" />

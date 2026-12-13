@@ -11,7 +11,7 @@ export interface MarketPane {
 }
 
 /**
- * Piyasa düğmeleri: 2.5 Üst Gol · 7.5 / 8.5 / 9.5 Üst Korner · İY 1.5 Üst Gol.
+ * Piyasa düğmeleri: 2.5 Üst Gol · 8.5 Üst Korner · İY 0.5 Üst Gol.
  * Tüm içerik sunucuda bir kez üretilir, geçiş tamamen tarayıcıda yapılır →
  * düğmeye basınca ağ isteği yok, gecikme yok.
  */

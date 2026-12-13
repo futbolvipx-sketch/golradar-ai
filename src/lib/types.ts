@@ -79,7 +79,7 @@ export interface AnalyzedMatch {
   /** Piyasa ile harmanlanmış 1.5 / 2.5 üst olasılıkları */
   goalProb: { over15: number; over25: number };
   /** İlk yarı gol olasılıkları: en az 1 gol, 1.5 üst (2+ gol) ve ilk yarı beklentisi */
-  firstHalf: { probability: number; over15: number; lambda: number };
+  firstHalf: { probability: number; over05: number; over15: number; lambda: number };
   /** Piyasa oranlarından çıkarılmış olasılıklar */
   odds: EspnOdds | null;
   /** Sezon korner/şut istatistikleri (yalnızca maç önü zenginleştirmede) */

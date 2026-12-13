@@ -43,7 +43,7 @@ function goalPanes(picks: BoardPick[]): React.ReactNode {
   );
 }
 
-function cornerPanes(picks: BoardPick[], line: 7.5 | 8.5 | 9.5): React.ReactNode {
+function cornerPanes(picks: BoardPick[], line: 8.5): React.ReactNode {
   if (picks.length === 0) {
     return <Empty title={`${line} korner seçimi yok`} note="Bugünün fikstüründe uygun maç görünmüyor." />;
   }
@@ -78,13 +78,6 @@ export default async function HomePage() {
       content: goalPanes(boards.over25),
     },
     {
-      key: "c75",
-      label: "7.5 ÜST KORNER",
-      sub: `${boards.corner75.length} maç`,
-      icon: "🚩",
-      content: cornerPanes(boards.corner75, 7.5),
-    },
-    {
       key: "c85",
       label: "8.5 ÜST KORNER",
       sub: `${boards.corner85.length} maç`,
@@ -92,28 +85,21 @@ export default async function HomePage() {
       content: cornerPanes(boards.corner85, 8.5),
     },
     {
-      key: "c95",
-      label: "9.5 ÜST KORNER",
-      sub: `${boards.corner95.length} maç`,
-      icon: "🚩",
-      content: cornerPanes(boards.corner95, 9.5),
-    },
-    {
-      key: "ht15",
-      label: "İY 1.5 ÜST GOL",
-      sub: `${boards.ht15.length} maç`,
+      key: "ht05",
+      label: "İY 0.5 ÜST GOL",
+      sub: `${boards.ht05.length} maç`,
       icon: "⏱",
       content:
-        boards.ht15.length === 0 ? (
-          <Empty title="İlk yarı 1.5 üst seçimi yok" note="Bugünün fikstüründe uygun maç görünmüyor." />
+        boards.ht05.length === 0 ? (
+          <Empty title="İY 0.5 üst seçimi yok" note="Bugünün fikstüründe uygun maç görünmüyor." />
         ) : (
           <div className="stack">
-            {boards.ht15.map((pick, index) => (
+            {boards.ht05.map((pick, index) => (
               <FirstHalfCard
                 key={pick.match.id}
                 match={pick.match}
                 rank={index + 1}
-                probability={pick.match.firstHalf.over15}
+                probability={pick.match.firstHalf.over05}
                 lambda={pick.match.firstHalf.lambda}
                 reasons={pick.reasons}
                 maxReasons={3}
@@ -121,7 +107,7 @@ export default async function HomePage() {
               />
             ))}
             <Link className="more-link" href="/ilk-yari">
-              Tüm ilk yarı 1.5 üst sıralaması →
+              Tüm İY 0.5 üst sıralaması →
             </Link>
           </div>
         ),
@@ -167,8 +153,8 @@ export default async function HomePage() {
         <MarketSwitcher panes={panes} />
 
         <p className="tabs-note">
-          Bütün düğmeler bağımsız: <b>2.5 üst gol</b>, <b>7.5 / 8.5 / 9.5 üst korner</b> ve{" "}
-          <b>ilk yarı 1.5 üst gol</b>. Seçilen maçlar ve yüzdeler gün içinde değişmez; maç başlayınca
+          Bütün düğmeler bağımsız: <b>2.5 üst gol</b>, <b>8.5 üst korner</b> ve{" "}
+          <b>ilk yarı 0.5 üst gol</b>. Seçilen maçlar ve yüzdeler gün içinde değişmez; maç başlayınca
           kartta durumu yazar.
         </p>
 
@@ -188,7 +174,7 @@ export default async function HomePage() {
       <p className="disclaimer">
         <b>Nasıl hesaplanıyor?</b> 2.5 üst gol: Poisson modeli + DraftKings toplam gol beklentisi
         (model %68 / piyasa %32) + son 5 maçın gerçek gol ortalaması. Korner: takımların gerçek sezon
-        korner kazanma/verme ortalaması, maç başına şut hacmi ve model tabanı. İlk yarı 1.5 üst gol:
+        korner kazanma/verme ortalaması, maç başına şut hacmi ve model tabanı. İlk yarı 0.5 üst gol:
         toplam gol beklentisinin %46&apos;lık ilk yarı payı üzerinden Poisson. Yüzdeler olasılıktır,
         kesin sonuç garantisi değildir.
       </p>

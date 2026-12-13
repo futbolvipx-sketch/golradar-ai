@@ -90,7 +90,8 @@ export default async function SuccessPage() {
                   <article className="result-card" key={coupon.id}>
                     <header className="rc-head">
                       <b>
-                        Kupon #{coupon.number} · {coupon.periodLabel}
+                        {coupon.kind === "corner" ? "Korner" : "Gol"} Kuponu #{coupon.number} ·{" "}
+                        {coupon.periodLabel}
                       </b>
                       <span className={`cp-result ${result.cls}`}>{result.text}</span>
                     </header>

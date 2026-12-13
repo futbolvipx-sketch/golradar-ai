@@ -88,7 +88,7 @@ export default async function CornerPage() {
             <h2 className="panel-title">Korner üst hatları nasıl hesaplanıyor?</h2>
             <p className="insight">
               Beklenen korner (lig ortalaması + hücum/savunma katsayıları) bir Poisson ortalaması
-              olarak alınır; 7.5 / 8.5 / 9.5 üst hatları için olasılık üretilir. Takımların gerçek sezon
+              olarak alınır; 8.5 üst korner hattı için olasılık üretilir. Takımların gerçek sezon
               korner kazanma/verme ortalamaları ile maç başına şut hacmi hesaba katılır. Yalnızca
               <b>üst</b> hatlar önerilir.
             </p>

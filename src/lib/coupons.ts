@@ -17,24 +17,36 @@ import type { AnalyzedMatch } from "./types";
    Gerçek ESPN verisi + model çıktıları. Sahte maç/istatistik üretilmez.
    ========================================================================== */
 
-export type SelectionType = "over25" | "corner75" | "corner85" | "corner95" | "ht15";
+export type SelectionType = "over25" | "corner85";
 
-export const SELECTION_TYPES: SelectionType[] = ["over25", "corner75", "corner85", "corner95", "ht15"];
+export const SELECTION_TYPES: SelectionType[] = ["over25", "corner85"];
 
 export const SELECTION_LABEL: Record<SelectionType, string> = {
   over25: "2.5 Üst Gol",
-  corner75: "7.5 Üst Korner",
   corner85: "8.5 Üst Korner",
-  corner95: "9.5 Üst Korner",
-  ht15: "İY 1.5 Üst Gol",
 };
 
 export const SELECTION_SHORT: Record<SelectionType, string> = {
-  over25: "2.5 Üst",
-  corner75: "Korner 7.5 Üst",
+  over25: "2.5 Üst Gol",
   corner85: "Korner 8.5 Üst",
-  corner95: "Korner 9.5 Üst",
-  ht15: "İY 1.5 Üst",
+};
+
+/**
+ * Kuponlar karışık değildir: her dönem için ayrı "Gol Kuponu" (yalnız 2.5 üst gol)
+ * ve "Korner Kuponu" (yalnız 8.5 üst korner) hazırlanır.
+ */
+export type CouponKind = "goal" | "corner";
+
+export const COUPON_KINDS: CouponKind[] = ["goal", "corner"];
+
+export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
+  goal: "Gol Kuponu",
+  corner: "Korner Kuponu",
+};
+
+export const COUPON_KIND_SELECTION: Record<CouponKind, SelectionType> = {
+  goal: "over25",
+  corner: "corner85",
 };
 
 export interface Period {
@@ -118,6 +130,8 @@ export interface CouponSelection {
 export interface Coupon {
   id: string;
   number: number;
+  /** Kupon türü: yalnız gol ya da yalnız korner */
+  kind: CouponKind;
   dateKey: string;
   periodIndex: number;
   periodLabel: string;
@@ -141,7 +155,7 @@ export interface NotificationItem {
 }
 
 interface Store {
-  version: 1;
+  version: 2;
   days: Record<string, Coupon[]>;
   notifications: NotificationItem[];
 }
@@ -159,14 +173,14 @@ function loadStore(): Store {
   try {
     const raw = readFileSync(STORE_FILE, "utf8");
     const parsed = JSON.parse(raw) as Store;
-    if (parsed && parsed.days && Array.isArray(parsed.notifications)) {
+    if (parsed && parsed.version === 2 && parsed.days && Array.isArray(parsed.notifications)) {
       store = parsed;
       return store;
     }
   } catch {
     /* ilk çalıştırma */
   }
-  store = { version: 1, days: {}, notifications: [] };
+  store = { version: 2, days: {}, notifications: [] };
   return store;
 }
 
@@ -239,8 +253,8 @@ interface Candidate {
 }
 
 function riskOf(type: SelectionType, probability: number): RiskLevel {
-  const low = type === "ht15" ? 0.55 : 0.78;
-  const mid = type === "ht15" ? 0.46 : 0.66;
+  const low = 0.8;
+  const mid = 0.6;
   if (probability >= low) return "Düşük";
   if (probability >= mid) return "Orta";
   return "Yüksek";
@@ -274,14 +288,14 @@ interface RecentLike {
 
 const EMPTY_RECENT: RecentLike = { played: 0, goalsFor: 0, goalsAgainst: 0, over25: 0, scores: [] };
 
-/** Bir maçın en güçlü, istatistiksel olarak desteklenen bahis seçeneği */
-function bestSelection(
+/** Bir maç için tür bazlı adaylar (2.5 üst gol ve 8.5 üst korner) */
+function candidatesFor(
   match: AnalyzedMatch,
   homeForm: RecentLike,
   awayForm: RecentLike,
   homeStats: TeamSeasonStats | null,
   awayStats: TeamSeasonStats | null,
-): Candidate {
+): Candidate[] {
   const candidates: Candidate[] = [];
   const evidence = recentEvidence(match, homeForm, awayForm);
   const formOver25 =
@@ -308,7 +322,7 @@ function bestSelection(
     }.`,
   });
 
-  // 2) korner hatları — gerçek sezon korner verisi + şut hacmi
+  // 2) 8.5 üst korner — gerçek sezon korner verisi + şut hacmi
   const statsHome = homeStats ?? match.teamStats?.home ?? null;
   const statsAway = awayStats ?? match.teamStats?.away ?? null;
   const cornerModel = expectedCorners(match, statsHome, statsAway);
@@ -322,46 +336,29 @@ function bestSelection(
       : " (sezon takım verisi alınamadı, model tabanı kullanıldı)"
   }`;
 
-  for (const line of [7.5, 8.5, 9.5] as const) {
-    const probability = poissonOver(cornerModel.expected, line);
-    // En iyi hat: olasılığı %78 civarında olan (ne bariz ne riskli)
-    const valueScore = 100 - Math.abs(probability - 0.78) * 220;
-    candidates.push({
-      type: (line === 7.5 ? "corner75" : line === 8.5 ? "corner85" : "corner95") as SelectionType,
-      probability,
-      confidence: Math.round(Math.min(95, probability * 100 * 0.7 + match.cornerScore * 0.3)),
-      quality: valueScore + probability * 10 + (cornerModel.usedRealData ? 6 : 0),
-      analysis: `Korner modeli ${line} üst için %${Math.round(probability * 100)} veriyor. ${cornerDetail}.`,
-    });
-  }
-
-  // 3) İY 1.5 üst gol — ilk yarı beklentisi
-  const htProb = match.firstHalf.over15;
+  const cornerProb = poissonOver(cornerModel.expected, 8.5);
   candidates.push({
-    type: "ht15",
-    probability: htProb,
-    confidence: Math.round(Math.min(92, htProb * 100 * 0.75 + match.prediction.confidence * 0.25)),
-    quality: 100 - Math.abs(htProb - 0.45) * 170 + htProb * 8 + 2,
-    analysis: `İlk yarı gol beklentisi ${match.firstHalf.lambda.toFixed(2)} → ilk yarıda 2+ gol (1.5 üst) olasılığı %${Math.round(
-      htProb * 100,
-    )}. Maç geneli 2.5 üst %${Math.round(match.goalProb.over25 * 100)}, toplam xG ${(
-      match.prediction.xgHome + match.prediction.xgAway
-    ).toFixed(2)}${evidence ? `; ${evidence}` : ""}.`,
+    type: "corner85",
+    probability: cornerProb,
+    confidence: Math.round(Math.min(95, cornerProb * 100 * 0.7 + match.cornerScore * 0.3)),
+    quality: 100 - Math.abs(cornerProb - 0.8) * 200 + cornerProb * 10 + (cornerModel.usedRealData ? 6 : 0),
+    analysis: `Korner modeli 8.5 üst için %${Math.round(cornerProb * 100)} veriyor. ${cornerDetail}.`,
   });
 
-  return candidates.sort((a, b) => b.quality - a.quality)[0] as Candidate;
+  return candidates.sort((a, b) => b.quality - a.quality);
 }
 
-function selectionThreshold(type: SelectionType): number {
-  if (type === "over25") return 0.6;
-  if (type === "ht15") return 0.38;
-  return 0.62;
+/** Riskli (risk: Yüksek) seçimler kupona alınmaz: alt sınır "Orta" risk eşiğidir. */
+function selectionThreshold(_type: SelectionType): number {
+  return 0.6;
 }
+
+const MIN_CONFIDENCE = 60;
 
 /* --------------------------- kupon üretimi ------------------------------- */
 
-function couponId(dateKey: string, periodIndex: number): string {
-  return `K-${dateKey}-P${periodIndex + 1}`;
+function couponId(dateKey: string, periodIndex: number, kind: CouponKind): string {
+  return `K-${dateKey}-P${periodIndex + 1}-${kind === "goal" ? "G" : "C"}`;
 }
 
 function isCancelled(statusDetail: string): boolean {
@@ -372,26 +369,32 @@ async function summaryFor(match: AnalyzedMatch) {
   return fetchMatchSummary(match.league.slug, match.id, 21_600);
 }
 
-/** Bir dönem için en güvenilir 2-3 maçı seçip kupon üretir */
+/**
+ * Bir dönem için tek türden (gol ya da korner) en güvenilir 2-3 maçı seçip kupon üretir.
+ * Yüksek riskli maçlar kupona alınmaz; türler karıştırılmaz.
+ */
 async function buildCoupon(
   feedMatches: AnalyzedMatch[],
   period: Period,
   dateKey: string,
+  kind: CouponKind,
   number: number,
 ): Promise<Coupon | null> {
+  const type = COUPON_KIND_SELECTION[kind];
   const periodMatches = feedMatches.filter(
     (match) => match.state === "pre" && periodIndexOf(match.kickoff) === period.index,
   );
   if (periodMatches.length === 0) return null;
 
-  // Ucuz ön eleme: model olasılıkları yüksek ilk 8 maç
+  const metric = (match: AnalyzedMatch): number =>
+    type === "over25"
+      ? match.goalProb.over25
+      : (match.cornerLines.find((line) => line.line === 8.5)?.probability ?? 0);
+
+  // Ucuz ön eleme: ilgili bahis türünde en yüksek model olasılığına sahip ilk 10 maç
   const prefiltered = [...periodMatches]
-    .sort(
-      (a, b) =>
-        Math.max(b.goalProb.over25, b.firstHalf.over15, ...b.cornerLines.map((line) => line.probability)) -
-        Math.max(a.goalProb.over25, a.firstHalf.over15, ...a.cornerLines.map((line) => line.probability)),
-    )
-    .slice(0, 8);
+    .sort((a, b) => metric(b) + b.cornerScore / 2000 - (metric(a) + a.cornerScore / 2000))
+    .slice(0, 10);
 
   const evaluated: { match: AnalyzedMatch; candidate: Candidate }[] = [];
   for (let i = 0; i < prefiltered.length; i += 4) {
@@ -412,31 +415,27 @@ async function buildCoupon(
           homeStats = hs;
           awayStats = as;
         }
-        return { match, candidate: bestSelection(match, homeForm, awayForm, homeStats, awayStats) };
+        const candidates = candidatesFor(match, homeForm, awayForm, homeStats, awayStats);
+        const candidate = candidates.find((item) => item.type === type);
+        return candidate ? { match, candidate } : null;
       }),
     );
-    evaluated.push(...results);
+    evaluated.push(...results.filter((item): item is { match: AnalyzedMatch; candidate: Candidate } => item !== null));
   }
 
+  // Riskli (risk: Yüksek) ve düşük güvenli seçimler kupona girmez.
   const qualified = evaluated
+    .filter((item) => item.candidate.type === type)
     .filter(
       (item) =>
-        item.candidate.quality >= 60 &&
-        item.candidate.probability >= selectionThreshold(item.candidate.type),
+        item.candidate.probability >= selectionThreshold(type) &&
+        item.candidate.confidence >= MIN_CONFIDENCE,
     )
     .sort((a, b) => b.candidate.quality - a.candidate.quality);
 
   if (qualified.length < 2) return null;
 
-  const chosen: { match: AnalyzedMatch; candidate: Candidate }[] = [];
-  const typeCount = new Map<SelectionType, number>();
-  for (const item of qualified) {
-    const used = typeCount.get(item.candidate.type) ?? 0;
-    if (used >= 2) continue; // aynı bahis türünden en fazla 2 seçim
-    chosen.push(item);
-    typeCount.set(item.candidate.type, used + 1);
-    if (chosen.length === 3) break;
-  }
+  const chosen = qualified.slice(0, 3);
   if (chosen.length < 2) return null;
   const couponProbability = chosen.reduce((acc, item) => acc * item.candidate.probability, 1);
 
@@ -461,8 +460,9 @@ async function buildCoupon(
   }));
 
   return {
-    id: couponId(dateKey, period.index),
+    id: couponId(dateKey, period.index, kind),
     number,
+    kind,
     dateKey,
     periodIndex: period.index,
     periodLabel: period.label,
@@ -483,26 +483,27 @@ async function buildCoupon(
 async function ensureDayCoupons(dateKey: string, matches: AnalyzedMatch[], force: boolean): Promise<number> {
   const data = loadStore();
   const coupons = data.days[dateKey] ?? [];
-  const existing = new Set(coupons.map((coupon) => coupon.periodIndex));
+  const existing = new Set(coupons.map((coupon) => `${coupon.periodIndex}:${coupon.kind}`));
   const now = Date.now();
   const dayStart = new Date(`${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}T00:00:00+03:00`).getTime();
   let created = 0;
 
   for (const period of PERIODS) {
-    if (existing.has(period.index)) continue;
     const periodStart = dayStart + period.startHour * 3600_000;
     if (!force && now < periodStart - 3 * 3600_000) continue;
     if (!force && now > periodStart + 3 * 3600_000) continue;
 
-    const coupon = await buildCoupon(matches, period, dateKey, coupons.length + 1);
-    if (coupon) {
+    for (const kind of COUPON_KINDS) {
+      if (existing.has(`${period.index}:${kind}`)) continue;
+      const coupon = await buildCoupon(matches, period, dateKey, kind, coupons.length + 1);
+      if (!coupon) continue;
       coupons.push(coupon);
-      existing.add(period.index);
+      existing.add(`${period.index}:${kind}`);
       created += 1;
       pushNotification({
         kind: "new",
         couponId: coupon.id,
-        title: `Yeni kupon · ${coupon.periodLabel}`,
+        title: `Yeni ${COUPON_KIND_LABEL[coupon.kind].toLowerCase()} · ${coupon.periodLabel}`,
         body: coupon.selections
           .map((selection) => `${selection.home}-${selection.away} ${selection.label}`)
           .join(" · "),
@@ -597,19 +598,6 @@ async function gradeSelection(
     return { changed: true };
   }
 
-  if (selection.type === "ht15") {
-    const firstHalfGoals = summary.events.filter((event) => {
-      if (!/goal/i.test(event.type)) return false;
-      const minute = Number.parseInt(event.clock.replace(/[^0-9]/g, "").slice(0, 2) || "0", 10);
-      // "45'+2'" → 45, "90'+4'" → 90
-      const base = Number.parseInt(event.clock.split("+")[0]?.replace(/[^0-9]/g, "") || "0", 10);
-      return (Number.isFinite(base) ? base : minute) <= 45;
-    }).length;
-    selection.outcome = firstHalfGoals > 1.5 ? "hit" : "miss";
-    selection.actual = `İY ${firstHalfGoals} gol`;
-    return { changed: true };
-  }
-
   const homeCorners = summary.homeStats.corners;
   const awayCorners = summary.awayStats.corners;
   if (homeCorners === null || awayCorners === null) {
@@ -618,8 +606,7 @@ async function gradeSelection(
     return { changed: true };
   }
   const totalCorners = homeCorners + awayCorners;
-  const line = selection.type === "corner75" ? 7.5 : selection.type === "corner85" ? 8.5 : 9.5;
-  selection.outcome = totalCorners > line ? "hit" : "miss";
+  selection.outcome = totalCorners > 8.5 ? "hit" : "miss";
   selection.actual = `${totalCorners} korner`;
   return { changed: true };
 }
@@ -726,7 +713,7 @@ export function runCouponTick(force = false): Promise<TickResult> {
           pushNotification({
             kind: "started",
             couponId: coupon.id,
-            title: `Kupon başladı · ${coupon.periodLabel}`,
+            title: `${COUPON_KIND_LABEL[coupon.kind]} başladı · ${coupon.periodLabel}`,
             body: coupon.selections.map((selection) => `${selection.home}-${selection.away}`).join(" · "),
           });
         }
@@ -736,10 +723,10 @@ export function runCouponTick(force = false): Promise<TickResult> {
             couponId: coupon.id,
             title:
               coupon.result === "won"
-                ? `Kupon kazandı · ${coupon.periodLabel}`
+                ? `${COUPON_KIND_LABEL[coupon.kind]} kazandı · ${coupon.periodLabel}`
                 : coupon.result === "lost"
-                  ? `Kupon kaybetti · ${coupon.periodLabel}`
-                  : `Kupon değerlendirilemedi · ${coupon.periodLabel}`,
+                  ? `${COUPON_KIND_LABEL[coupon.kind]} kaybetti · ${coupon.periodLabel}`
+                  : `${COUPON_KIND_LABEL[coupon.kind]} değerlendirilemedi · ${coupon.periodLabel}`,
             body: coupon.reason ?? "",
           });
         }
@@ -776,7 +763,8 @@ export async function getCouponBoards(): Promise<CouponBoards> {
 
   const sorted = [...all].sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
-    return a.periodIndex - b.periodIndex;
+    if (a.periodIndex !== b.periodIndex) return a.periodIndex - b.periodIndex;
+    return (a.kind === "goal" ? 0 : 1) - (b.kind === "goal" ? 0 : 1);
   });
 
   return {

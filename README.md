@@ -136,26 +136,26 @@ ligleri ve kupalar dahil her canlı maç listede.
 - "Günün en iyileri" bloğu: her piyasanın en iyi seçimi tek bakışta.
 - Sıralamalar kaliteye göre: hat olasılığı + gol güveni (1. sıra gerçekten en iyi).
 
-## v11 · 3 saatlik kupon motoru
+## v12 · 3 saatlik kupon motoru
 
-- **Bahis türleri:** 2.5 üst gol · 7.5 / 8.5 / 9.5 üst korner · ilk yarı 1.5 üst gol.
-  **1.5 üst maç toplam gol tamamen kaldırıldı** (hiçbir ekranda yok).
-- Ana sayfada her tür için **ayrı düğme**; her düğme yalnız kendi maçlarını gösterir.
-- **3 saatlik dönemler** (TR saati): 00-03, 03-06, …, 21-24. Her dönem için en güvenilir 2-3 maç
-  seçilip kupon üretilir; yeterli güvenilirlikte maç yoksa kupon üretilmez.
-- Kupon kartında: numara, dönem, maç/lg/saat, bahis türü, olasılık, güven, risk, kısa analiz.
+- **Bahis türleri:** 2.5 üst gol · 8.5 üst korner · ilk yarı 0.5 üst gol.
+  **1.5 üst (maç toplam) ve 7.5 / 9.5 korner hatları tamamen kaldırıldı.**
+- Ana sayfada **3 bağımsız düğme**: 2.5 ÜST GOL, 8.5 ÜST KORNER, İY 0.5 ÜST GOL.
+- **3 saatlik dönemler** (TR saati): 00-03, 03-06, …, 21-24. Her dönem için **ayrı** kuponlar
+  hazırlanır: **Gol Kuponu** (yalnız 2.5 üst gol) ve **Korner Kuponu** (yalnız 8.5 üst korner).
+  Türler karıştırılmaz; İY 0.5 üst kuponlara girmez. Her kuponda en güvenilir 2-3 maç.
+- **Risk filtresi:** olasılığı %60 altında (risk: Yüksek) veya güveni 60 altında maç kupona alınmaz.
+  Yeterli maç yoksa o dönem için kupon üretilmez (zorlama yok).
+- Kupon kartında: tür + numara, dönem, maç/lg/saat, bahis türü, olasılık, güven, risk, kısa analiz.
 - **Durum takibi:** Yeni → Başlamış (ilk maç başlayınca ya da elle) → Tamamlanan.
-  Kupon elle de başlatılabilir (`POST /kuponlar/baslat/[id]`).
-- **Otomatik notlama:** `src/lib/coupons.ts` maç bitince gerçek skor (2.5 üst), ESPN özeti
-  (korner, ilk yarı golleri) ile seçimleri notlar; sonuç BAŞARILI / BAŞARISIZ / BEKLEMEDE / İPTAL.
-- **Başarı raporu:** `/basar` — günlük/haftalık/aylık kupon sayıları, başarı yüzdesi ve bahis türü
-  bazında isabet oranları (bekleyenler yüzdeye dahil değil).
-- **Zamanlama:** `src/instrumentation.ts` sunucu içinde 5 dakikada bir çalışır;
-  `GET /api/cron/tick` dış cron için aynı işi yapar. Veriler `.data/coupons.json` dosyasında tutulur.
+- **Otomatik notlama:** `src/lib/coupons.ts` biten maçlarda gerçek skoru (2.5 üst) ve ESPN
+  özetindeki korner toplamını (8.5 üst) kullanır; sonuç BAŞARILI / BAŞARISIZ / BEKLEMEDE / İPTAL.
+  Ertelenen/iptal maçlar otomatik "başarısız" sayılmaz.
+- **Başarı raporu:** `/basar` — günlük/haftalık/aylık kupon ve bahis türü isabet oranları.
+- **Zamanlama:** `src/instrumentation.ts` (5 dk) + `GET /api/cron/tick`; veriler `.data/coupons.json`.
+- **Teşhis:** `GET /api/debug/coupons` dönem/tür bazında model olasılıklarını listeler.
 - **Dış cron (önerilir):** Render ücretsiz planı boşta uyuduğu için ücretsiz bir izleyici ile
-  `https://golradar-ai-koyc.onrender.com/api/cron/tick` adresini 10 dakikada bir çağırın
-  (cron-job.org / UptimeRobot). Böylece dönem kuponları zamanında kurulur, maç bitişleri
-  uygulama kapalıyken de notlanır.
+  `https://golradar-ai-koyc.onrender.com/api/cron/tick` adresini 10 dakikada bir çağırın.
 - **Veri kaynakları:** ESPN (skorboard, summary, team stats) + DraftKings oranları. Sofascore /
   FotMob / Flashscore / WhoScored bu sunucudan erişilemiyor → kullanılmıyor.
 
