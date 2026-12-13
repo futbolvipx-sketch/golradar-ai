@@ -136,26 +136,26 @@ ligleri ve kupalar dahil her canlı maç listede.
 - "Günün en iyileri" bloğu: her piyasanın en iyi seçimi tek bakışta.
 - Sıralamalar kaliteye göre: hat olasılığı + gol güveni (1. sıra gerçekten en iyi).
 
-## v13 · tek ekran, günün iki kuponu
+## v14 · günün iki kuponu + İY 0.5 listesi + başarı takibi
 
-- **Arayüzde tek şey var:** günde iki kupon kartı — **2.5 Üst Gol Kuponu** ve
-  **8.5 Üst Korner Kuponu**, her biri **tam 3 maçtan**. Başka ekran, buton, liste yok
-  (korner/İY/maç önü/başarı sayfaları kaldırıldı).
-- Kart içeriği: sıra, maç, lig, saat, tür, olasılık, güven, risk, kısa analiz
-  (model + DraftKings piyasası + son 5 maçın gerçek sonuçları / korner kazanan-veren ortalamaları).
-- **Seçim:** günün bütün maç önü maçları taranır, her tür için en olası ve en güvenli 3 maç alınır
-  (olasılık×0.55 + güven×0.45 sıralaması). İki kuponda aynı maç tekrar etmez; 3 maç kalmıyorsa
-  havuza dönülür. Maçlar başlayınca seçim değişmez.
+- **Gol Kuponu** (2.5 üst gol) ve **Korner Kuponu** (8.5 üst korner): her biri tam **3 maç**,
+  günde bir kez kurulur, gün içinde değişmez, iki kuponda aynı maç tekrar etmez.
+- **İY 0.5 Üst Gol · en güvenli maçlar:** ilk yarıda en az 1 gol olasılığı en yüksek 5 maç,
+  gerekçeleriyle (model λ, xG, DraftKings oranı, sezon şut ortalaması, son 5 maçın gerçek skorları).
+  İlk yarı gol payı sabit varsayılmaz: **bugünün bitmiş maçlarının gerçek ESPN olay akışından
+  (keyEvents) ölçülür** ve model payına doğru yumuşatılır (prior 40 gol); örnek yetersizse model
+  payı kullanılır ve ekranda hangisinin kullanıldığı yazar.
+- **Kupon Başarı Takibi** düğmesi → `/basar`: bugün / son 7 gün / son 30 gün başarı yüzdesi
+  (yalnız sonuçlanmış kuponlar), bahis türü isabet oranları (2.5 gol, 8.5 korner) ve kupon geçmişi
+  (her seçimin gerçekleşen değeriyle: "3 gol", "11 korner").
 - **Otomatik notlama:** maç bitince 2.5 üst gol gerçek skordan, 8.5 üst korner ESPN özetindeki
-  korner toplamından hesaplanır. Kartta BAŞARILI / BAŞARISIZ / BEKLİYOR / İPTAL ve gerçekleşen
-  değer (ör. "3 gol", "11 korner") yazar. Ertelenen/iptal maç otomatik başarısız sayılmaz.
-- **Zamanlama:** `src/instrumentation.ts` sunucu içinde 5 dakikada bir; `GET /api/cron/tick`
-  dış cron için. Kuponlar her gün ilk tetiklemede kurulur ve gün içinde değişmez.
-  Veriler `.data/coupons.json` (yeniden dağıtımda sıfırlanır, kupon yeniden kurulur).
-- **Dış cron (önerilir):** Render ücretsiz planı boşta uyuduğu için
+  korner toplamından hesaplanır. Ertelenen/iptal maç otomatik başarısız sayılmaz.
+- **Zamanlama:** `src/instrumentation.ts` (5 dk) + `GET /api/cron/tick`; veriler `.data/coupons.json`.
+- **Dış cron (önerilir):** Render ücretsiz planı uyuduğu için
   `https://golradar-ai-koyc.onrender.com/api/cron/tick` adresini 10 dakikada bir çağırın.
-- **Veri kaynakları:** ESPN skorboard + maç özeti + takım sezon istatistikleri, DraftKings toplam
-  gol oranları. Sofascore / FotMob / Flashscore bu sunucudan erişilemiyor → kullanılmıyor.
+- **Veri kaynakları:** ESPN skorboard + maç özeti (korner, şut, keyEvents) + takım sezon
+  istatistikleri + son 5 maç, DraftKings toplam gol oranları. Sofascore / FotMob / Flashscore bu
+  sunucudan erişilemiyor → kullanılmıyor.
 
 ## Komutlar
 

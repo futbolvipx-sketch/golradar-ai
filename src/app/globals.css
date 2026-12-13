@@ -3373,3 +3373,145 @@ body {
   color: var(--green);
   font-weight: 700;
 }
+
+/* başarı takibi butonu */
+.track-btn {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 14px 0 4px;
+  padding: 13px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line-strong);
+  background: linear-gradient(140deg, var(--card-hi), var(--card-solid));
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--shadow);
+}
+
+.track-btn:active {
+  transform: scale(0.995);
+}
+
+.track-icon {
+  font-size: 1.15rem;
+}
+
+.track-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.track-text b {
+  font-size: 0.88rem;
+  letter-spacing: 0.01em;
+}
+
+.track-text em {
+  font-style: normal;
+  font-size: 0.68rem;
+  color: var(--muted);
+}
+
+.track-arrow {
+  color: var(--green);
+  font-weight: 800;
+}
+
+/* İY 0.5 kartı */
+.fh-card {
+  padding: 12px 13px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(168deg, var(--card-hi), var(--card-solid));
+}
+
+.fh-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.fh-teams {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fh-teams b {
+  font-size: 0.86rem;
+}
+
+.fh-teams em {
+  font-style: normal;
+  font-size: 0.64rem;
+  color: var(--dim);
+}
+
+.fh-pct {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.1;
+}
+
+.fh-pct b {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+}
+
+.fh-pct em {
+  font-style: normal;
+  font-size: 0.56rem;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.fh-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 7px 0 6px;
+  font-size: 0.64rem;
+  color: var(--muted);
+}
+
+.fh-reasons {
+  margin: 0;
+  padding-left: 14px;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.fh-reasons li {
+  margin-bottom: 3px;
+}
+
+.mini-duo.is-triple {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.section-note {
+  font-size: 0.64rem;
+  color: var(--dim);
+}
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--green);
+  text-decoration: none;
+}
