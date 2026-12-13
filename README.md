@@ -127,6 +127,15 @@ ligleri ve kupalar dahil her canlı maç listede.
   toplam çizgisi, lig sıralaması, maç başına şut.
 - Ana sayfada kısayol kutusu, alt menüde **İY Gol** sekmesi.
 
+## v10 · kilitli günlük bahisler
+
+- Ana sayfada **dört ayrı düğme**: 1.5 üst (3 maç), 2.5 üst (2), korner üst (2), İY gol (3).
+- Liste gün içinde **kilitlenir** (`.board-lock.json` + bellek): maç başlasa, bitse ya da fikstürden
+  düşse de seçilen maçlar ve o günkü maç önü yüzdeleri değişmez. Maç bitince kartta "Bitti 2-1"
+  etiketi çıkar.
+- "Günün en iyileri" bloğu: her piyasanın en iyi seçimi tek bakışta.
+- Sıralamalar kaliteye göre: hat olasılığı + gol güveni (1. sıra gerçekten en iyi).
+
 ## Komutlar
 
 ```bash

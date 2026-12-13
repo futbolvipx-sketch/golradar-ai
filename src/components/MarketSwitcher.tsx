@@ -18,9 +18,11 @@ export interface MarketPane {
 export function MarketSwitcher({ panes }: { panes: MarketPane[] }) {
   const [active, setActive] = useState(panes[0]?.key ?? "");
 
+  const dense = panes.length > 3;
+
   return (
     <div className="msw">
-      <div className="msw-bar" role="tablist" aria-label="Piyasa seçimi">
+      <div className={`msw-bar ${dense ? "is-dense" : ""}`} role="tablist" aria-label="Piyasa seçimi">
         {panes.map((pane) => (
           <button
             key={pane.key}

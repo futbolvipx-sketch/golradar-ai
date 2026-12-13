@@ -1,3 +1,6 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { analyzeEvent } from "./analysis";
 import {
   fetchAllEvents,
@@ -11,7 +14,7 @@ import {
   type TeamSeasonStats,
 } from "./espn";
 import { GOAL_SIGNAL_THRESHOLD } from "./analysis";
-import type { AnalyzedMatch, HeroStats, LeagueSummary, PickResult, TodayFeed } from "./types";
+import type { AnalyzedMatch, HeroStats, LeagueSummary, MatchState, PickResult, TodayFeed } from "./types";
 
 export { GOAL_SIGNAL_THRESHOLD };
 
@@ -547,4 +550,115 @@ export function pickBoard(matches: AnalyzedMatch[], dateKey: string): {
   const pending = rows.filter((r) => r.outcome === "pending").length;
   const decided = wins + losses;
   return { rows, wins, losses, pending, rate: decided > 0 ? wins / decided : null };
+}
+
+/* ==========================================================================
+   GÜNÜN KİLİTLİ BAHİSLERİ
+   Liste bir kez seçilir; maç başlasa, bitse ya da fikstürden düşse bile
+   seçilen maçlar ve o günkü (maç önü) yüzdeleri sabit kalır.
+   ========================================================================== */
+
+export interface BoardPick {
+  /** Kilitlendiği andaki maç önü analizi */
+  match: AnalyzedMatch;
+  /** Güncel durum: maç bittiyse skor, başladıysa işaret */
+  status: { state: MatchState; score: string; minute: number | null } | null;
+  /** İlk yarı satırları için gerekçeler */
+  reasons?: string[];
+}
+
+export interface LockedBoards {
+  dateKey: string;
+  lockedAt: string;
+  over15: BoardPick[];
+  over25: BoardPick[];
+  corner: BoardPick[];
+  firstHalf: BoardPick[];
+}
+
+const LOCK_FILE = join(process.cwd(), ".board-lock.json");
+let boardLock: LockedBoards | null = null;
+let lockRead = false;
+
+function readLock(dateKey: string): LockedBoards | null {
+  if (!lockRead) {
+    lockRead = true;
+    try {
+      const parsed = JSON.parse(readFileSync(LOCK_FILE, "utf8")) as LockedBoards;
+      if (parsed?.dateKey === dateKey) boardLock = parsed;
+    } catch {
+      /* kilit dosyası yoksa sorun değil */
+    }
+  }
+  return boardLock && boardLock.dateKey === dateKey ? boardLock : null;
+}
+
+function writeLock(lock: LockedBoards): void {
+  boardLock = lock;
+  try {
+    writeFileSync(LOCK_FILE, JSON.stringify(lock));
+  } catch {
+    /* yazma izni yoksa yalnızca bellekte tutulur */
+  }
+}
+
+/** Güncel durumu (bitti / skor) kilitli listeye işler */
+function withStatus(lock: LockedBoards, feed: TodayFeed): LockedBoards {
+  const byId = new Map(feed.matches.map((match) => [match.id, match] as const));
+  const decorate = (pick: BoardPick): BoardPick => {
+    const current = byId.get(pick.match.id);
+    if (!current) return pick;
+    return {
+      ...pick,
+      status: {
+        state: current.state,
+        score: `${current.home.score}-${current.away.score}`,
+        minute: current.minute,
+      },
+    };
+  };
+  return {
+    ...lock,
+    over15: lock.over15.map(decorate),
+    over25: lock.over25.map(decorate),
+    corner: lock.corner.map(decorate),
+    firstHalf: lock.firstHalf.map(decorate),
+  };
+}
+
+/**
+ * Günün kilitli listeleri: 1.5 üst (3), 2.5 üst (2), korner üst (2), ilk yarı gol (3).
+ * Gün içinde ilk kez hesaplanır, sonra değişmez.
+ */
+export async function getLockedBoards(): Promise<LockedBoards> {
+  const feed = await getTodayFeed();
+  const cached = readLock(feed.dateKey);
+  if (cached && (cached.over15.length > 0 || cached.firstHalf.length > 0)) {
+    return withStatus(cached, feed);
+  }
+
+  const pre = feed.matches.filter((match) => match.state === "pre");
+  const over15 = goalLineBoard(pre, 1.5, 3);
+  const over25 = goalLineBoard(pre, 2.5, 2);
+  const usedGoalIds = [...over15, ...over25].map((match) => match.id);
+  const corner = cornerTopBoard(pre, 2, usedGoalIds);
+  const firstHalf = firstHalfBoard(pre, 3);
+
+  const lock: LockedBoards = {
+    dateKey: feed.dateKey,
+    lockedAt: new Date().toISOString(),
+    over15: over15.map((match) => ({ match, status: null })),
+    over25: over25.map((match) => ({ match, status: null })),
+    corner: corner.map((match) => ({ match, status: null })),
+    firstHalf: firstHalf.map((row) => ({ match: row.match, status: null, reasons: row.reasons })),
+  };
+  writeLock(lock);
+  return withStatus(lock, feed);
+}
+
+/** Kilitli listelerin en iyi seçimleri (günlük analiz özeti) */
+export function dailyBest(lock: LockedBoards): BoardPick[] {
+  return [lock.over15[0], lock.over25[0], lock.corner[0], lock.firstHalf[0]].filter(
+    (pick): pick is BoardPick => Boolean(pick),
+  );
 }

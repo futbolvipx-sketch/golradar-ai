@@ -1,16 +1,18 @@
 import Link from "next/link";
 
 import { BottomNav } from "@/components/BottomNav";
+import { FirstHalfCard } from "@/components/FirstHalfCard";
 import { MarketSwitcher, type MarketPane } from "@/components/MarketSwitcher";
 import { SectionHeader } from "@/components/SectionHeader";
 import { SignalRow } from "@/components/SignalRow";
 import { TopBar } from "@/components/TopBar";
 import { TopPickCard } from "@/components/TopPickCard";
-import { cornerTopBoard, getTodayFeed, goalLineBoard } from "@/lib/feed";
+import { dailyBest, getLockedBoards, getTodayFeed } from "@/lib/feed";
+import { formatKickoffShort } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-function EmptyBlock({ title, note }: { title: string; note: string }) {
+function Empty({ title, note }: { title: string; note: string }) {
   return (
     <div className="empty">
       <h3>{title}</h3>
@@ -21,25 +23,30 @@ function EmptyBlock({ title, note }: { title: string; note: string }) {
 
 export default async function HomePage() {
   const feed = await getTodayFeed();
+  const boards = await getLockedBoards();
   const pre = feed.matches.filter((match) => match.state === "pre");
-
-  const over15 = goalLineBoard(pre, 1.5, 3);
-  const over25 = goalLineBoard(pre, 2.5, 3);
-  const corners = cornerTopBoard(pre, 3, [...over15, ...over25].map((match) => match.id));
+  const best = dailyBest(boards);
 
   const panes: MarketPane[] = [
     {
       key: "15",
       label: "1.5 ÜST",
-      sub: `${over15.length} maç · en yüksek %`,
+      sub: `${boards.over15.length} maç`,
       icon: "⚽",
       content: (
         <div className="stack">
-          {over15.length === 0 ? (
-            <EmptyBlock title="1.5 üst analizi yok" note="Bugünün fikstüründe başlamamış maç görünmüyor." />
+          {boards.over15.length === 0 ? (
+            <Empty title="1.5 üst seçimi yok" note="Bugünün fikstüründe maç görünmüyor." />
           ) : (
-            over15.map((match, index) => (
-              <TopPickCard key={match.id} match={match} rank={index + 1} mode="gol" line={1.5} />
+            boards.over15.map((pick, index) => (
+              <TopPickCard
+                key={pick.match.id}
+                match={pick.match}
+                rank={index + 1}
+                mode="gol"
+                line={1.5}
+                status={pick.status}
+              />
             ))
           )}
         </div>
@@ -48,15 +55,22 @@ export default async function HomePage() {
     {
       key: "25",
       label: "2.5 ÜST",
-      sub: `${over25.length} maç · en yüksek %`,
+      sub: `${boards.over25.length} maç`,
       icon: "⚽",
       content: (
         <div className="stack">
-          {over25.length === 0 ? (
-            <EmptyBlock title="2.5 üst analizi yok" note="Bugünün fikstüründe başlamamış maç görünmüyor." />
+          {boards.over25.length === 0 ? (
+            <Empty title="2.5 üst seçimi yok" note="Bugünün fikstüründe maç görünmüyor." />
           ) : (
-            over25.map((match, index) => (
-              <TopPickCard key={match.id} match={match} rank={index + 1} mode="gol" line={2.5} />
+            boards.over25.map((pick, index) => (
+              <TopPickCard
+                key={pick.match.id}
+                match={pick.match}
+                rank={index + 1}
+                mode="gol"
+                line={2.5}
+                status={pick.status}
+              />
             ))
           )}
         </div>
@@ -65,16 +79,47 @@ export default async function HomePage() {
     {
       key: "korner",
       label: "KORNER ÜST",
-      sub: `${corners.length} maç · sadece üst`,
+      sub: `${boards.corner.length} maç`,
       icon: "🚩",
       content: (
         <div className="stack">
-          {corners.length === 0 ? (
-            <EmptyBlock title="Korner analizi yok" note="Bugünün fikstüründe başlamamış maç görünmüyor." />
+          {boards.corner.length === 0 ? (
+            <Empty title="Korner seçimi yok" note="Bugünün fikstüründe maç görünmüyor." />
           ) : (
-            corners.map((match, index) => (
-              <TopPickCard key={match.id} match={match} rank={index + 1} mode="korner" />
+            boards.corner.map((pick, index) => (
+              <TopPickCard key={pick.match.id} match={pick.match} rank={index + 1} mode="korner" status={pick.status} />
             ))
+          )}
+        </div>
+      ),
+    },
+    {
+      key: "iy",
+      label: "İY GOL",
+      sub: `${boards.firstHalf.length} maç`,
+      icon: "⏱",
+      content: (
+        <div className="stack">
+          {boards.firstHalf.length === 0 ? (
+            <Empty title="İlk yarı seçimi yok" note="Bugünün fikstüründe maç görünmüyor." />
+          ) : (
+            <>
+              {boards.firstHalf.map((pick, index) => (
+                <FirstHalfCard
+                  key={pick.match.id}
+                  match={pick.match}
+                  rank={index + 1}
+                  probability={pick.match.firstHalf.probability}
+                  lambda={pick.match.firstHalf.lambda}
+                  reasons={pick.reasons}
+                  maxReasons={3}
+                  status={pick.status}
+                />
+              ))}
+              <Link className="more-link" href="/ilk-yari">
+                Tüm ilk yarı sıralaması ve gerekçeler →
+              </Link>
+            </>
           )}
         </div>
       ),
@@ -92,29 +137,48 @@ export default async function HomePage() {
 
         <div className="conf-band">
           <span>
-            {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · her listede en güvenilir 3 maç
+            {feed.dateLabel} · <b>{feed.stats.upcoming}</b> maç önü · günün bahisleri sabit
           </span>
         </div>
 
+        {best.length > 0 ? (
+          <section className="daily-best" aria-label="Günün en iyileri">
+            <div className="db-head">
+              <b>Günün en iyileri</b>
+              <em>liste kilitli · {formatKickoffShort(boards.lockedAt)}</em>
+            </div>
+            <ul>
+              {best.map((pick) => {
+                const isCorner = pick === boards.corner[0];
+                const isHalf = pick === boards.firstHalf[0];
+                const is25 = pick === boards.over25[0];
+                const label = isCorner ? "Korner üst" : isHalf ? "İY gol" : is25 ? "2.5 üst" : "1.5 üst";
+                const value = isCorner
+                  ? (pick.match.cornerPick?.probability ?? 0)
+                  : isHalf
+                    ? pick.match.firstHalf.probability
+                    : is25
+                      ? pick.match.goalProb.over25
+                      : pick.match.goalProb.over15;
+                return (
+                  <li key={`${label}-${pick.match.id}`}>
+                    <span className="db-label">{label}</span>
+                    <span className="db-match">
+                      {pick.match.home.shortName} - {pick.match.away.shortName}
+                    </span>
+                    <span className="db-value">{Math.round(value * 100)}%</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        ) : null}
+
         <MarketSwitcher panes={panes} />
 
-        <Link className="fh-cta" href="/ilk-yari">
-          <span className="fh-cta-icon" aria-hidden="true">
-            ⏱
-          </span>
-          <span className="fh-cta-body">
-            <b>İlk yarıda gol olma ihtimali</b>
-            <em>En yüksek yüzdeli maçlar · gerekçeleriyle</em>
-          </span>
-          <span className="eh-arrow" aria-hidden="true">
-            →
-          </span>
-        </Link>
-
         <p className="tabs-note">
-          Her düğme ayrı hesap: <b>1.5 üst</b>, <b>2.5 üst</b> ve <b>korner üst</b>. Korner listesi,
-          gol listelerindeki maçları tekrarlamaz. Yalnızca bugünün, henüz başlamamış maçları
-          listelenir.
+          Her düğme ayrı hesap. Liste gün içinde <b>kilitli</b>: maç başlasa da bitse de aynı maçlar ve
+          aynı yüzdeler görünür. Korner listesi, gol listelerindeki maçları tekrarlamaz.
         </p>
 
         <section className="section">
@@ -132,11 +196,11 @@ export default async function HomePage() {
 
       <p className="disclaimer">
         <b>Nasıl hesaplanıyor?</b> Gol olasılığı Poisson modelinden gelir; DraftKings toplam gol
-        beklentisi varsa model %68 / piyasa %32 oranında harmanlanır. Form (son maçlar), sezon
-        örneklemi ve puan durumu katsayıları modele girer. Korner beklentisi = takımların gerçek
-        sezon korner kazanma/verme ortalaması + şut hacmi düzeltmesi + model tabanı; hat olarak
-        yüzdesi %80'e en yakın üst hattı seçilir. Yüzdeler olasılıktır, kesin sonuç garantisi
-        değildir.
+        beklentisi varsa model %68 / piyasa %32 oranında harmanlanır. Form, sezon örneklemi ve puan
+        durumu katsayıları modele girer. Korner beklentisi takımların gerçek sezon korner
+        kazanma/verme ortalaması + şut hacmi + model tabanından hesaplanır; hat olarak yüzdesi %80&apos;e
+        en yakın üst hattı seçilir. İlk yarı gol olasılığı toplam gol beklentisinin %46&apos;lık ilk yarı
+        payından Poisson ile üretilir. Yüzdeler olasılıktır, kesin sonuç garantisi değildir.
       </p>
 
       <BottomNav />

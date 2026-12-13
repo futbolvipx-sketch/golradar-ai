@@ -5,7 +5,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { Crest } from "@/components/Crest";
 import { SectionHeader } from "@/components/SectionHeader";
 import { TopBar } from "@/components/TopBar";
-import { firstHalfBoard, getTodayFeed } from "@/lib/feed";
+import { firstHalfBoard, getLockedBoards, getTodayFeed } from "@/lib/feed";
 import { formatKickoffShort } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +24,8 @@ function tone(probability: number): "hot" | "warm" | "calm" {
 
 export default async function FirstHalfPage() {
   const feed = await getTodayFeed();
+  const boards = await getLockedBoards();
+  const lockedIds = new Set(boards.firstHalf.map((pick) => pick.match.id));
   const rows = firstHalfBoard(feed.matches, 20);
   const strong = rows.filter((row) => row.probability >= 0.75).length;
 
@@ -35,7 +37,8 @@ export default async function FirstHalfPage() {
         <div>
           <h1 className="page-title">İlk Yarı Gol</h1>
           <p className="page-sub">
-            {feed.dateLabel} · ilk yarıda en az 1 gol olasılığı, yüksekten aşağıya
+            {feed.dateLabel} · ilk yarıda en az 1 gol olasılığı; ana sayfadaki ilk 3 kilitli, bu
+            sayfa güncel sıralama
           </p>
         </div>
       </div>
@@ -92,6 +95,7 @@ export default async function FirstHalfPage() {
                         <span className="fh-sub">
                           {formatKickoffShort(match.kickoff)} · {match.league.flag}{" "}
                           {match.league.shortName}
+                          {lockedIds.has(match.id) ? " · kilitli 3'lüde" : ""}
                         </span>
                       </span>
                       <span className="fh-pct">

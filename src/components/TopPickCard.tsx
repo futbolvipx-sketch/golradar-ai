@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Crest } from "./Crest";
 import { Gauge } from "./Gauge";
 import { formatKickoffShort, num } from "@/lib/format";
-import type { AnalyzedMatch } from "@/lib/types";
+import type { AnalyzedMatch, MatchState } from "@/lib/types";
 
 interface TopPickCardProps {
   match: AnalyzedMatch;
@@ -12,6 +12,8 @@ interface TopPickCardProps {
   mode: "gol" | "korner";
   /** gol modunda hangi hat öne çıkarılıyor */
   line?: 1.5 | 2.5;
+  /** Maçın güncel durumu (kilitli liste) */
+  status?: { state: MatchState; score: string; minute: number | null } | null;
 }
 
 function Bar({ label, value, best }: { label: string; value: number; best: boolean }) {
@@ -26,7 +28,7 @@ function Bar({ label, value, best }: { label: string; value: number; best: boole
   );
 }
 
-export function TopPickCard({ match, rank, mode, line }: TopPickCardProps) {
+export function TopPickCard({ match, rank, mode, line, status }: TopPickCardProps) {
   const isGoal = mode === "gol";
 
   const goalLines = [1.5, 2.5].map((item) => ({
@@ -58,6 +60,11 @@ export function TopPickCard({ match, rank, mode, line }: TopPickCardProps) {
           {match.league.flag} {match.league.shortName}
           <em>{formatKickoffShort(match.kickoff)}</em>
           {isGoal && line ? <em className="pc-line-tag">{line} ÜST</em> : null}
+          {status && status.state === "post" ? (
+            <em className="pc-state">Bitti {status.score}</em>
+          ) : status && status.state === "in" ? (
+            <em className="pc-state is-live">Başladı</em>
+          ) : null}
         </span>
         <span className="pc-rel">
           <Gauge value={score} size={50} />
