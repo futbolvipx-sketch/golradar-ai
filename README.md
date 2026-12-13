@@ -142,9 +142,11 @@ ligleri ve kupalar dahil her canlı maç listede.
   günde bir kez kurulur, gün içinde değişmez, iki kuponda aynı maç tekrar etmez.
 - **İY 0.5 Üst Gol · en güvenli maçlar:** ilk yarıda en az 1 gol olasılığı en yüksek 5 maç,
   gerekçeleriyle (model λ, xG, DraftKings oranı, sezon şut ortalaması, son 5 maçın gerçek skorları).
-  İlk yarı gol payı sabit varsayılmaz: **bugünün bitmiş maçlarının gerçek ESPN olay akışından
-  (keyEvents) ölçülür** ve model payına doğru yumuşatılır (prior 40 gol); örnek yetersizse model
-  payı kullanılır ve ekranda hangisinin kullanıldığı yazar.
+  Ölçüm **son 3 günün bitmiş 30 maçından** yapılır: kaç maçta ilk yarıda gol oldu (maç bazlı oran)
+  ve gollerin kaçta kaçı ilk yarıda atıldı. Hepsi ESPN keyEvents'ten sayılır; 0-0 maçlar da
+  örnekleme dahildir (ilk yarı golü olmadığı için "tutmamış" sayılır). Olasılık = Poisson modeli
+  (ağırlık %75) + gerçekleşen oran (ağırlık %25); ekranda ölçüm sayıları görünür. Örnek yetersizse
+  model payına düşer ve bunu açıkça yazar. Sayılar ölçümdür, istenen değere göre değiştirilmez.
 - **Kupon Başarı Takibi** düğmesi → `/basar`: bugün / son 7 gün / son 30 gün başarı yüzdesi
   (yalnız sonuçlanmış kuponlar), bahis türü isabet oranları (2.5 gol, 8.5 korner) ve kupon geçmişi
   (her seçimin gerçekleşen değeriyle: "3 gol", "11 korner").

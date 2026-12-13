@@ -1,32 +1,40 @@
-import { EMPTY_FORM, fetchMatchSummary, type RecentForm } from "./espn";
+import { EMPTY_FORM, fetchAllEvents, fetchMatchSummary, istanbulDateKey, type RecentForm } from "./espn";
 import { getTodayFeed } from "./feed";
 import type { AnalyzedMatch } from "./types";
 
 /* ==========================================================================
    İY 0.5 ÜST GOL — ilk yarıda en az 1 gol
-   Olasılık: Poisson(λ_ilk yarı) > 0.5. λ_ilk yarı = maç λ'sı × ilk yarı payı.
-   İlk yarı payı sabit varsayılmaz: bugünün BİTMİŞ maçlarının gerçek ESPN
-   olay akışından (keyEvents) ölçülür; örnek yetersizse model payı kullanılır.
+   Olasılık = Poisson modeli (λ_ilk yarı) ile GERÇEK ölçümün karışımı.
+   Ölçüm: son 3 günün bitmiş maçlarında (i) gollerin kaçta kaçı ilk yarıda atıldı,
+   (ii) kaç maçta ilk yarıda en az 1 gol oldu. Hepsi ESPN keyEvents'ten sayılır;
+   ölçüm yoksa model payına düşülür ve bu ekranda açıkça yazılır.
    ========================================================================== */
 
 const MODEL_SHARE = 0.46;
 const CACHE_MS = 30 * 60 * 1000;
+/** Ölçüm için taranacak en fazla maç ve gün sayısı */
+const MAX_MATCHES = 30;
+const DAYS_BACK = 2;
 
 export interface FirstHalfCalibration {
-  /** İlk yarıda atılan gollerin toplam gollere oranı */
+  /** İlk yarıda atılan gollerin toplam gollere oranı (ölçüm + yumuşatma) */
   share: number;
-  /** Ölçümde kullanılan bitmiş maç sayısı */
+  /** Ölçüme giren bitmiş maç sayısı */
   sampleMatches: number;
+  /** Bu maçlarda ilk yarıda en az 1 gol olan maç sayısı */
+  withFirstHalfGoal: number;
+  /** Gerçekleşen İY 0.5 üst oranı (maç bazında) */
+  empiricalRate: number | null;
   firstHalfGoals: number;
   totalGoals: number;
+  /** Olasılık karışımında ölçümün ağırlığı (0-1) */
+  blend: number;
   source: "sample" | "model";
 }
 
 let calibration: { at: number; value: FirstHalfCalibration } | null = null;
 
-function firstHalfGoalCount(
-  events: { clock: string; type: string }[],
-): number {
+function firstHalfGoalsIn(events: { clock: string; type: string }[]): number {
   return events.filter((event) => {
     if (!/goal/i.test(event.type)) return false;
     const base = Number.parseInt(event.clock.split("+")[0]?.replace(/[^0-9]/g, "") || "0", 10);
@@ -34,73 +42,93 @@ function firstHalfGoalCount(
   }).length;
 }
 
-/**
- * Bugünün bitmiş maçlarından ilk yarı gol payını ölçer.
- * En az 8 gol toplanmazsa model payına (0.46) düşer ve bunu açıkça bildirir.
- */
-export async function getFirstHalfCalibration(): Promise<FirstHalfCalibration> {
-  if (calibration && Date.now() - calibration.at < CACHE_MS) return calibration.value;
-
+async function sampleMatches(): Promise<{ id: string; slug: string }[]> {
   const feed = await getTodayFeed();
-  const finished = feed.matches
+  const picks: { id: string; slug: string }[] = feed.matches
     .filter((match) => match.state === "post")
-    .slice(0, 10);
+    .map((match) => ({ id: match.id, slug: match.league.slug }));
 
-  let firstHalfGoals = 0;
-  let totalGoals = 0;
-  let sampleMatches = 0;
-
-  const summaries = await Promise.all(
-    finished.map(async (match) => ({
-      match,
-      summary: await fetchMatchSummary(match.league.slug, match.id, 86_400),
-    })),
-  );
-
-  for (const { match, summary } of summaries) {
-    if (!summary || summary.events.length === 0) continue;
-    const goals = summary.events.filter((event) => /goal/i.test(event.type));
-    const sampled = goals.length;
-    if (sampled === 0) continue;
-    firstHalfGoals += firstHalfGoalCount(summary.events);
-    totalGoals += sampled;
-    sampleMatches += 1;
+  for (let back = 1; back <= DAYS_BACK && picks.length < MAX_MATCHES; back += 1) {
+    const key = istanbulDateKey(new Date(Date.now() - back * 86_400_000));
+    const events = await fetchAllEvents(key).catch(() => []);
+    for (const event of events) {
+      if (event.state !== "post") continue;
+      picks.push({ id: event.id, slug: event.league.slug });
+      if (picks.length >= MAX_MATCHES) break;
+    }
   }
 
-  // Küçük örnekte aşırı uçlara savrulmayı önlemek için model payına doğru
-  // yumuşatma (prior: 40 gol ≈ 0.46 pay) uygulanır.
+  const seen = new Set<string>();
+  return picks.filter((pick) => (seen.has(pick.id) ? false : seen.add(pick.id))).slice(0, MAX_MATCHES);
+}
+
+/**
+ * Son 3 günün bitmiş maçlarından ilk yarı istatistiklerini ölçer.
+ * Yeterli veri yoksa model payına (0.46) düşer ve bunu bildirir.
+ */
+export async function getFirstHalfCalibration(): Promise<FirstHalfCalibration> {
+  if (calibration && DATE_NOW() - calibration.at < CACHE_MS) return calibration.value;
+
+  const picks = await sampleMatches();
+  let firstHalfGoals = 0;
+  let totalGoals = 0;
+  let sampleMatchesCount = 0;
+  let withFirstHalfGoal = 0;
+
+  for (let i = 0; i < picks.length; i += 6) {
+    const chunk = picks.slice(i, i + 6);
+    const summaries = await Promise.all(
+      chunk.map((pick) => fetchMatchSummary(pick.slug, pick.id, 86_400)),
+    );
+    for (const summary of summaries) {
+      // Olay akışı hiç yoksa veri sayılmaz; 0-0 biten maçlar da örnekleme DAHİLDİR
+      // (ilk yarıda gol olmadığı için "tutmamış" sayılır).
+      if (!summary || summary.events.length === 0) continue;
+      const goals = summary.events.filter((event) => /goal/i.test(event.type));
+      const firstHalf = firstHalfGoalsIn(summary.events);
+      firstHalfGoals += firstHalf;
+      totalGoals += goals.length;
+      withFirstHalfGoal += firstHalf > 0 ? 1 : 0;
+      sampleMatchesCount += 1;
+    }
+  }
+
+  // Küçük örnekte aşırı uçlara savrulmayı önlemek için model payına yumuşatma (prior 40 gol).
   const PRIOR_GOALS = 40;
-  const smoothed =
-    (firstHalfGoals + MODEL_SHARE * PRIOR_GOALS) / (totalGoals + PRIOR_GOALS);
+  const smoothedShare = (firstHalfGoals + MODEL_SHARE * PRIOR_GOALS) / (totalGoals + PRIOR_GOALS);
+  const enough = sampleMatchesCount >= 6;
+  const empiricalRate = sampleMatchesCount > 0 ? withFirstHalfGoal / sampleMatchesCount : null;
 
-  const value: FirstHalfCalibration =
-    totalGoals >= 8 && sampleMatches >= 2
-      ? {
-          share: Math.min(0.58, Math.max(0.34, smoothed)),
-          sampleMatches,
-          firstHalfGoals,
-          totalGoals,
-          source: "sample",
-        }
-      : {
-          share: MODEL_SHARE,
-          sampleMatches,
-          firstHalfGoals,
-          totalGoals,
-          source: "model",
-        };
+  const value: FirstHalfCalibration = {
+    share: enough ? Math.min(0.58, Math.max(0.34, smoothedShare)) : MODEL_SHARE,
+    sampleMatches: sampleMatchesCount,
+    withFirstHalfGoal,
+    empiricalRate: enough ? empiricalRate : null,
+    firstHalfGoals,
+    totalGoals,
+    // Ölçüm büyüdükçe ağırlığı artar (en fazla %35).
+    blend: enough ? Math.min(0.35, Math.max(0.15, sampleMatchesCount / 120)) : 0,
+    source: enough ? "sample" : "model",
+  };
 
-  calibration = { at: Date.now(), value };
+  calibration = { at: DATE_NOW(), value };
   return value;
+}
+
+/** Test edilebilirlik için saat kaynağı tek noktada */
+function DATE_NOW(): number {
+  return Date.now();
 }
 
 export interface FirstHalfRow {
   match: AnalyzedMatch;
   /** İlk yarıda en az 1 gol olasılığı (0-1) */
   probability: number;
+  /** Yalnız Poisson modelinin olasılığı */
+  modelProbability: number;
   /** İlk yarı gol beklentisi (λ) */
   lambda: number;
-  /** Güven (0-100): model güveni + veri kapsamı */
+  /** Güven (0-100) */
   confidence: number;
   form: { home: RecentForm; away: RecentForm } | null;
   reasons: string[];
@@ -115,19 +143,31 @@ function matchLambda(match: AnalyzedMatch): number {
 
 export function firstHalfBoard(
   matches: AnalyzedMatch[],
-  share: number,
+  calibration: FirstHalfCalibration,
   limit = 6,
 ): FirstHalfRow[] {
   return matches
     .filter((match) => match.state === "pre")
     .map((match) => {
-      const lambda = Math.max(0.12, matchLambda(match) * share);
-      const probability = Math.min(0.97, Math.max(0.05, 1 - Math.exp(-lambda)));
+      const lambda = Math.max(0.12, matchLambda(match) * calibration.share);
+      const modelProbability = Math.min(0.97, Math.max(0.05, 1 - Math.exp(-lambda)));
+      const probability =
+        calibration.empiricalRate === null
+          ? modelProbability
+          : modelProbability * (1 - calibration.blend) + calibration.empiricalRate * calibration.blend;
+
       const totalXg = match.prediction.xgHome + match.prediction.xgAway;
       const reasons: string[] = [
-        `İlk yarı gol beklentisi ${lambda.toFixed(2)} → en az 1 gol olasılığı %${Math.round(
-          probability * 100,
-        )}. Maç geneli gol beklentisi ${(matchLambda(match)).toFixed(2)}, toplam xG ${totalXg.toFixed(2)}.`,
+        `İlk yarı gol beklentisi ${lambda.toFixed(2)} → Poisson modeli %${Math.round(
+          modelProbability * 100,
+        )}${
+          calibration.empiricalRate === null
+            ? "."
+            : `; son ${calibration.sampleMatches} bitmiş maçın ${calibration.withFirstHalfGoal} tanesinde ilk yarıda gol vardı (%${Math.round(
+                calibration.empiricalRate * 100,
+              )}) → birleşik %${Math.round(probability * 100)}.`
+        }`,
+        `Maç geneli gol beklentisi ${matchLambda(match).toFixed(2)}, toplam xG ${totalXg.toFixed(2)}.`,
       ];
 
       if (match.odds) {
@@ -155,6 +195,7 @@ export function firstHalfBoard(
       return {
         match,
         probability,
+        modelProbability,
         lambda,
         confidence,
         form: null as { home: RecentForm; away: RecentForm } | null,
@@ -165,9 +206,7 @@ export function firstHalfBoard(
     .slice(0, limit);
 }
 
-/**
- * İlk 5 maç için son 5 maç formunu (gerçek sonuçlar) ekleyerek gerekçeleri zenginleştirir.
- */
+/** İlk 5 maç için son 5 maç formunu (gerçek sonuçlar) ekleyerek gerekçeleri zenginleştirir. */
 export async function enrichFirstHalfRows(rows: FirstHalfRow[]): Promise<FirstHalfRow[]> {
   const enriched = await Promise.all(
     rows.map(async (row) => {

@@ -31,7 +31,7 @@ export default async function HomePage() {
 
   const calibration = await getFirstHalfCalibration();
   const firstHalfRows = await enrichFirstHalfRows(
-    firstHalfBoard(feed.matches, calibration.share, 5),
+    firstHalfBoard(feed.matches, calibration, 5),
   );
 
   const completedToday = today.filter((coupon) => coupon.status === "completed").length;
@@ -160,14 +160,17 @@ export default async function HomePage() {
           )}
 
           <p className="tabs-note">
-            İlk yarı payı{" "}
-            <b>
-              %{(calibration.share * 100).toFixed(0)}
-              {calibration.source === "sample"
-                ? ` · bugünün ${calibration.sampleMatches} bitmiş maçından ölçüldü (${calibration.firstHalfGoals}/${calibration.totalGoals} gol ilk yarıda)`
-                : " · model varsayımı (ölçüm için yeterli bitmiş maç yok)"}
-            </b>
-            . Olasılık Poisson dağılımıyla hesaplanır.
+            {calibration.source === "sample"
+              ? `Gerçek ölçüm: son 3 günün ${calibration.sampleMatches} bitmiş maçının ${calibration.withFirstHalfGoal} tanesinde ilk yarıda gol oldu (%${Math.round(
+                  (calibration.empiricalRate ?? 0) * 100,
+                )}) · ${calibration.totalGoals} golün ${calibration.firstHalfGoals} tanesi ilk yarıda (%${Math.round(
+                  calibration.share * 100,
+                )}). Olasılık = Poisson modeli (ağırlık %${Math.round(
+                  (1 - calibration.blend) * 100,
+                )}) + gerçekleşen oran (ağırlık %${Math.round(calibration.blend * 100)}).`
+              : `Model varsayımı: ölçüm için yeterli bitmiş maç yok (taranan maç: ${calibration.sampleMatches}). İlk yarı payı %${Math.round(
+                  calibration.share * 100,
+                )} kullanıldı; yeterli veri oluşunca otomatik gerçek ölçüme geçer.`}
           </p>
         </section>
 
