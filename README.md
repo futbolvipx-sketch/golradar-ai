@@ -152,6 +152,10 @@ ligleri ve kupalar dahil her canlı maç listede.
   bazında isabet oranları (bekleyenler yüzdeye dahil değil).
 - **Zamanlama:** `src/instrumentation.ts` sunucu içinde 5 dakikada bir çalışır;
   `GET /api/cron/tick` dış cron için aynı işi yapar. Veriler `.data/coupons.json` dosyasında tutulur.
+- **Dış cron (önerilir):** Render ücretsiz planı boşta uyuduğu için ücretsiz bir izleyici ile
+  `https://golradar-ai-koyc.onrender.com/api/cron/tick` adresini 10 dakikada bir çağırın
+  (cron-job.org / UptimeRobot). Böylece dönem kuponları zamanında kurulur, maç bitişleri
+  uygulama kapalıyken de notlanır.
 - **Veri kaynakları:** ESPN (skorboard, summary, team stats) + DraftKings oranları. Sofascore /
   FotMob / Flashscore / WhoScored bu sunucudan erişilemiyor → kullanılmıyor.
 
