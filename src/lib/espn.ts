@@ -671,10 +671,22 @@ export const EMPTY_FORM: RecentForm = {
   scores: [],
 };
 
+/** Canlı maç durumu (ESPN summary header) */
+export interface LiveStatus {
+  state: "pre" | "in" | "post";
+  minute: number | null;
+  clock: string;
+  homeScore: number | null;
+  awayScore: number | null;
+  statusDetail: string;
+}
+
 export interface MatchSummary {
   homeStats: LiveTeamStats;
   awayStats: LiveTeamStats;
   events: LiveEvent[];
+  /** Skor / dakika / durum (ESPN header) */
+  live: LiveStatus | null;
   /** Her iki takımın son 5 maçı (gerçek) */
   lastFive: { home: RecentForm; away: RecentForm };
 }
@@ -692,6 +704,18 @@ interface RawSummary {
     text?: string;
     team?: { id?: string };
   }[];
+  header?: {
+    competitions?: {
+      status?: {
+        displayClock?: string;
+        type?: { state?: string; detail?: string; shortDetail?: string };
+      };
+      competitors?: {
+        homeAway?: string;
+        score?: string;
+      }[];
+    }[];
+  };
   lastFiveGames?: {
     team?: { id?: string };
     events?: {
@@ -791,9 +815,31 @@ export async function fetchMatchSummary(
   const homeId = first?.team?.id ? String(first.team.id) : undefined;
   const awayId = second?.team?.id ? String(second.team.id) : undefined;
 
+  const header = data.header?.competitions?.[0];
+  const rawState = header?.status?.type?.state;
+  const clock = header?.status?.displayClock ?? "";
+  // "45'+4'" → 45, "35'" → 35
+  const minuteValue = Number.parseInt(
+    clock.split("+")[0]?.replace(/[^0-9]/g, "") || "",
+    10,
+  );
+  const scoreOf = (side: "home" | "away"): number | null => {
+    const entry = (header?.competitors ?? []).find((item) => item.homeAway === side);
+    const parsed = Number.parseInt(entry?.score ?? "", 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
+
   return {
     homeStats: statsFor(first),
     awayStats: statsFor(second),
+    live: {
+      state: rawState === "in" || rawState === "post" ? rawState : "pre",
+      minute: Number.isFinite(minuteValue) && rawState === "in" ? minuteValue : null,
+      clock,
+      homeScore: scoreOf("home"),
+      awayScore: scoreOf("away"),
+      statusDetail: header?.status?.type?.shortDetail ?? header?.status?.type?.detail ?? "",
+    },
     events: (data.keyEvents ?? []).map((event) => ({
       clock: event.clock?.displayValue ?? "",
       type: event.type?.text ?? "",

@@ -3515,3 +3515,28 @@ body {
   color: var(--green);
   text-decoration: none;
 }
+
+/* canlı istatistik ızgarası */
+.live-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--green-soft);
+  font-size: 0.66rem;
+  color: var(--muted);
+}
+
+.live-grid b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cboard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
