@@ -14,6 +14,7 @@ import {
   type TeamSeasonStats,
 } from "./espn";
 import { GOAL_SIGNAL_THRESHOLD } from "./analysis";
+import { leagueWeight } from "./league-weight";
 import type { AnalyzedMatch, HeroStats, LeagueSummary, MatchState, PickResult, TodayFeed } from "./types";
 
 export { GOAL_SIGNAL_THRESHOLD };
@@ -431,7 +432,7 @@ export interface FirstHalfRow {
  */
 export function firstHalfBoard(matches: AnalyzedMatch[], limit = 20): FirstHalfRow[] {
   return [...matches]
-    .filter((match) => match.state === "pre")
+    .filter((match) => match.state === "pre" && leagueWeight(match.league) > 0)
     .sort(
       (a, b) =>
         b.firstHalf.over05 - a.firstHalf.over05 ||

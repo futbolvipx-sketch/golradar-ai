@@ -681,9 +681,19 @@ export interface LiveStatus {
   statusDetail: string;
 }
 
+export interface RecentMatchRef {
+  id: string;
+  /** Takım bu maçı kendi sahasında mı oynadı */
+  atHome: boolean;
+}
+
 export interface MatchSummary {
   homeStats: LiveTeamStats;
   awayStats: LiveTeamStats;
+  /** ESPN takım kimlikleri (korner/İY verisi bu kimliklerle eşleştirilir) */
+  teamIds: { home: string | null; away: string | null };
+  /** Son 5 maçın kimlikleri — takım bazlı ilk yarı/korner örneklemi için */
+  recent: { home: RecentMatchRef[]; away: RecentMatchRef[] };
   events: LiveEvent[];
   /** Skor / dakika / durum (ESPN header) */
   live: LiveStatus | null;
@@ -719,6 +729,7 @@ interface RawSummary {
   lastFiveGames?: {
     team?: { id?: string };
     events?: {
+      id?: string;
       gameDate?: string;
       score?: string;
       gameResult?: string;
@@ -768,6 +779,21 @@ export async function fetchMatchSummary(
 
   const teams = data.boxscore?.teams ?? [];
   const [first, second] = teams;
+
+  const recentFor = (teamId: string | undefined): RecentMatchRef[] => {
+    if (!teamId) return [];
+    const entry = (data.lastFiveGames ?? []).find((item) => String(item.team?.id ?? "") === teamId);
+    const refs: RecentMatchRef[] = [];
+    for (const game of entry?.events ?? []) {
+      const id = String(game.id ?? "");
+      if (!id) continue;
+      const isHome = String(game.homeTeamId ?? "") === teamId;
+      const isAway = String(game.awayTeamId ?? "") === teamId;
+      if (!isHome && !isAway) continue;
+      refs.push({ id, atHome: isHome });
+    }
+    return refs;
+  };
 
   const formFor = (teamId: string | undefined): RecentForm => {
     if (!teamId) return EMPTY_FORM;
@@ -832,6 +858,8 @@ export async function fetchMatchSummary(
   return {
     homeStats: statsFor(first),
     awayStats: statsFor(second),
+    teamIds: { home: homeId ?? null, away: awayId ?? null },
+    recent: { home: recentFor(homeId), away: recentFor(awayId) },
     live: {
       state: rawState === "in" || rawState === "post" ? rawState : "pre",
       minute: Number.isFinite(minuteValue) && rawState === "in" ? minuteValue : null,

@@ -190,6 +190,30 @@ ligleri ve kupalar dahil her canlı maç listede.
 2. Ortam değişkeni olarak `DATABASE_URL` verin (`postgres://…`).
 3. Başka adım yok: tablolar ilk istekte `CREATE TABLE IF NOT EXISTS` ile kurulur, veri otomatik akmaya başlar.
 
+## v18 · takım bazlı ilk yarı verisi, ev/deplasman korner, lig ağırlığı
+
+- **Takım bazlı ilk yarı verisi (İY 0.5):** ESPN skorboard'u ilk yarı gollerini vermiyor; bu bilgi
+  yalnız maç özetinde (`keyEvents`, ≤45') var. `src/lib/team-splits.ts` her takımın **son 4 maçının**
+  özetini çekip ilk yarıda attığı/yediği golleri sayar. Model λ'sı bu gerçek veriyle harmanlanır:
+  `w = min(0.45, örneklem/8)` — 2 maçta %25, 4 maçta %45 ağırlık. Sahaya özel (ev/deplasman)
+  örneklem 2 maçın altındaysa takımın tüm maçları kullanılır.
+- **Ev/deplasman korner ayrımı:** Aynı modül `wonCorners` alanından takımın **evinde** ve
+  **deplasmanında** kazandığı/verdiği korner ortalamalarını çıkarır. Beklenen korner üç kaynağın
+  harmanıdır: (1) sezon istatistiği, (2) ev/deplasman ortalaması (`w = n/(n+6)`, en fazla %50),
+  (3) son örneklenen maçların **gerçek** korner ortalamasına %30 çekme (aşırı uçları dizginler).
+- **Lig ağırlığı:** `src/lib/league-weight.ts` — 5 büyük lig 1.00, diğer 1. ligler 0.96, kupa 0.95,
+  2. ligler 0.90, diğerleri 0.82. **Hazırlık/dostluk maçları ağırlık 0 → kupona hiç alınmaz.**
+  Ağırlık yalnız sıralamayı ve ön elemeyi etkiler; **olasılıklar değiştirilmez**.
+- **Ölçüm maliyeti:** Korner ve İY kuponlarında en fazla 12 maç × (2 takım × 4 maç) özet isteği;
+  hepsi 6 saat önbelleklenir (`fetch` revalidate 21600) ve süreç içi `Map` ile tekrar kullanılır.
+- **Dürüstlük:** Örneklem yetmezse takım verisi hiç kullanılmaz ve model kendi tabanına düşer;
+  her seçimin analiz metni kaç maçlık veri kullanıldığını ve ağırlığı yazar
+  (örn. *"4 maç: ev sahibi maç başına 6.3, deplasman 4.3 korner → beklenen 13.1 (son 24 maçın
+  ortalaması 11.7 ile 12.7); ağırlık %40"*).
+- **Sınır:** Bu ağırlıklar **veriyle doğrulanmış katsayılar değil**, aşırı öğrenmeyi engelleyen
+  ihtiyatlı seçimlerdir. Gerçek kalibrasyon `/basar` → *Model karnesi* doldukça görülecek;
+  oradaki sonuçlara göre katsayılar güncellenecek.
+
 ## Komutlar
 
 ```bash
