@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { MixedBoard as Board, MixedPick } from "@/lib/coupon-types";
+import type { LiveStatsPayload } from "@/lib/live";
 
 const MONTHS_TR = [
   "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
@@ -19,48 +20,90 @@ function shortDate(dateKey: string): string {
   return `${dateKey.slice(6, 8)}.${dateKey.slice(4, 6)}`;
 }
 
-function StatusBadge({ pick }: { pick: MixedPick }) {
-  if (pick.outcome === "void") {
-    return <span className="mix-badge is-void">İptal</span>;
-  }
-  if (pick.outcome === "pending") {
-    const live = pick.state === "in";
-    return (
-      <span className={`mix-badge is-pending ${live ? "is-live" : ""}`}>
-        {pick.actual ? `${pick.actual} · ` : ""}
-        {live ? "Canlı" : "Bekliyor"}
-      </span>
-    );
-  }
-  const hit = pick.outcome === "hit";
-  return (
-    <span className={`mix-badge ${hit ? "is-hit" : "is-miss"}`}>
-      {pick.label} {hit ? "✓" : "✗"}
-    </span>
-  );
+interface RowProps {
+  pick: MixedPick;
+  live?: LiveStatsPayload;
 }
 
-function Row({ pick }: { pick: MixedPick }) {
+function Row({ pick, live }: RowProps) {
   const hit = pick.outcome === "hit";
   const miss = pick.outcome === "miss";
+  const voided = pick.outcome === "void";
+  const liveScore =
+    live && live.homeScore !== null && live.awayScore !== null
+      ? `${live.homeScore}-${live.awayScore}`
+      : null;
+  const score = pick.actual ?? liveScore;
+  const inPlay = live?.state === "in" || pick.state === "in";
+
+  const badgeCls = hit ? "is-hit" : miss ? "is-miss" : voided ? "is-void" : inPlay ? "is-live" : "is-pending";
+
   return (
     <li className={`mix-row ${hit ? "is-hit" : ""} ${miss ? "is-miss" : ""}`}>
-      <span className="mix-date">{shortDate(pick.dateKey)}</span>
-      <span className="mix-teams">
-        <b>{pick.home}</b>
-        <i>{pick.actual ?? "–"}</i>
-        <b>{pick.away}</b>
+      <span className="mix-date">{pick.dateKey === todayKey(pick) ? "bugün" : shortDate(pick.dateKey)}</span>
+      <b className="mix-team is-home">{pick.home}</b>
+      <span className="mix-mid">
+        <i className={`mix-score ${score ? "" : "is-empty"}`}>{score ?? "–"}</i>
+        <span className={`mix-badge ${badgeCls}`}>
+          {voided ? "İptal" : pick.label}
+          {hit ? " ✓" : miss ? " ✗" : ""}
+        </span>
+        {inPlay ? <em className="mix-min">{live?.minute ?? 0}'</em> : null}
       </span>
-      <StatusBadge pick={pick} />
+      <b className="mix-team is-away">{pick.away}</b>
     </li>
   );
 }
 
+function todayKey(pick: MixedPick): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(new Date())
+    .replaceAll("-", "");
+}
+
 export function MixedBoard({ board }: { board: Board }) {
   const [showAll, setShowAll] = useState(false);
+  const [live, setLive] = useState<Record<string, LiveStatsPayload>>({});
+
+  const tracked = [...board.today, ...board.history].filter(
+    (pick) => pick.outcome === "pending" || pick.state !== "post",
+  );
+  const keys = Array.from(
+    new Set(tracked.map((pick) => `${pick.leagueSlug}:${pick.matchId}`)),
+  ).slice(0, 12);
+
+  // Anlık skor: kupon kartındaki ile aynı uç nokta (20 sn).
+  const refresh = useCallback(async () => {
+    if (keys.length === 0) return;
+    try {
+      const response = await fetch(`/api/live?m=${encodeURIComponent(keys.join(","))}`, {
+        cache: "no-store",
+      });
+      if (!response.ok) return;
+      const data = (await response.json()) as { items?: LiveStatsPayload[] };
+      const next: Record<string, LiveStatsPayload> = {};
+      for (const item of data.items ?? []) next[item.key] = item;
+      setLive(next);
+    } catch {
+      /* ağ hatasında mevcut veri kalır */
+    }
+  }, [keys.join(",")]);
+
+  useEffect(() => {
+    void refresh();
+    if (keys.length === 0) return;
+    const timer = window.setInterval(refresh, 20_000);
+    return () => window.clearInterval(timer);
+  }, [refresh, keys.length]);
+
   const { stats } = board;
   const percent = stats.rate === null ? null : Math.round(stats.rate * 100);
-  const list = showAll ? board.history : board.history.slice(0, 12);
+  const list = showAll ? board.history : board.history.slice(0, 14);
 
   return (
     <div className="cboard">
@@ -84,41 +127,30 @@ export function MixedBoard({ board }: { board: Board }) {
         <div className="mix-chips">
           <span className="mix-chip is-hit">✓ Tuttu {stats.hits}</span>
           <span className="mix-chip is-miss">✗ Tutmadı {stats.misses}</span>
-          <span className="mix-chip is-dim">Günde 3 maç</span>
+          <span className="mix-chip is-dim">Günde 5 tahmin</span>
         </div>
         <p className="mix-note">
-          Her maç için skordan notlanabilen en güvenli pazar seçilir (2.5 üst · KG var · ev/deplasman
-          1.5 üst). Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
+          Her maç için skordan notlanabilen en güvenli pazar yazılır (2.5 üst · KG var · ev/deplasman
+          1.5 üst). Maç başlayınca ortadaki skor anlık güncellenir; tahmin tutunca yeşil, tutmayınca
+          kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
         </p>
       </section>
 
-      {board.today.length > 0 ? (
-        <>
-          <h3 className="sub-title">Bugünün karışık tahminleri</h3>
-          <ul className="mix-list">
-            {board.today.map((pick) => (
-              <li key={pick.id} className="mix-row is-today">
-                <span className="mix-date">bugün</span>
-                <span className="mix-teams">
-                  <b>{pick.home}</b>
-                  <i>{pick.actual ?? "–"}</i>
-                  <b>{pick.away}</b>
-                </span>
-                <StatusBadge pick={pick} />
-              </li>
-            ))}
-          </ul>
-          <p className="mix-sub">
-            {board.today[0]?.league ?? ""} · model olasılıkları %{Math.round((board.today[0]?.probability ?? 0) * 100)}
-            {board.today.length > 1 ? ` · ${board.today.length} maç` : ""}
-          </p>
-        </>
+      <h3 className="sub-title">
+        Bugünün tahminleri <em className="sub-title-note">günde 5 maç · skorlar canlı</em>
+      </h3>
+      {board.today.length === 0 ? (
+        <p className="mix-empty">Bugün için henüz karışık tahmin kurulmadı.</p>
       ) : (
-        <p className="mix-sub">Bugün için henüz karışık tahmin kurulmadı.</p>
+        <ul className="mix-list">
+          {board.today.map((pick) => (
+            <Row key={pick.id} pick={pick} live={live[`${pick.leagueSlug}:${pick.matchId}`]} />
+          ))}
+        </ul>
       )}
 
       <h3 className="sub-title">
-        Son tahminler <em className="sub-title-note">sonuçlar maç bitince otomatik işlenir</em>
+        Son tahminler <em className="sub-title-note">maç bitince otomatik işlenir</em>
       </h3>
       {list.length === 0 ? (
         <p className="mix-empty">
@@ -129,10 +161,10 @@ export function MixedBoard({ board }: { board: Board }) {
         <>
           <ul className="mix-list">
             {list.map((pick) => (
-              <Row key={pick.id} pick={pick} />
+              <Row key={pick.id} pick={pick} live={live[`${pick.leagueSlug}:${pick.matchId}`]} />
             ))}
           </ul>
-          {board.history.length > 12 ? (
+          {board.history.length > 14 ? (
             <button type="button" className="mix-more" onClick={() => setShowAll((value) => !value)}>
               {showAll ? "Daha az göster" : `Tümünü göster (${board.history.length})`}
             </button>

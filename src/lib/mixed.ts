@@ -24,9 +24,9 @@ import { isFriendlyLeague } from "./league-weight";
 const DATA_DIR = join(process.cwd(), ".data");
 const FILE = join(DATA_DIR, "mixed.json");
 /** Günlük karışık tahmin sayısı */
-export const MIXED_PER_DAY = 3;
+export const MIXED_PER_DAY = 5;
 /** Bir tahminin yazılabilmesi için gereken en düşük model olasılığı */
-const MIN_PROBABILITY = 0.62;
+const MIN_PROBABILITY = 0.6;
 const MAX_STORE_DAYS = 60;
 
 interface FileStore {
@@ -103,6 +103,7 @@ interface Scored {
 /** Günün karışık tahminleri: maç başına en güvenli pazar, farklı pazar tercih edilir. */
 export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY): Scored[] {
   const candidates: Scored[] = [];
+  const fallback: Scored[] = [];
   for (const match of matches) {
     if (match.state !== "pre") continue;
     if (isFriendlyLeague(match.league)) continue;
@@ -110,17 +111,21 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
     let best: { market: MixedMarket; probability: number } | null = null;
     for (const market of Object.keys(probabilities) as MixedMarket[]) {
       const probability = probabilities[market];
-      if (probability < MIN_PROBABILITY) continue;
       if (!best || probability > best.probability) best = { market, probability };
     }
-    if (best) candidates.push({ match, market: best.market, probability: best.probability });
+    if (!best) continue;
+    const scored: Scored = { match, market: best.market, probability: best.probability };
+    // Eşiği geçenler önce; yetmezse en iyilerle tamamlanır (olasılık olduğu gibi yazılır).
+    if (best.probability >= MIN_PROBABILITY) candidates.push(scored);
+    else fallback.push(scored);
   }
 
   candidates.sort((a, b) => b.probability - a.probability);
+  fallback.sort((a, b) => b.probability - a.probability);
 
-  // Pazar çeşitliliği: aynı pazardan 2'den fazla yazılmasın (mümkünse).
-  const used = new Map<MixedMarket, number>();
   const chosen: Scored[] = [];
+  const used = new Map<MixedMarket, number>();
+  // Pazar çeşitliliği: aynı pazardan en fazla 2 (mümkün olduğunca farklı pazarlar).
   for (const item of candidates) {
     if (chosen.length >= limit) break;
     const count = used.get(item.market) ?? 0;
@@ -128,10 +133,14 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
     used.set(item.market, count + 1);
     chosen.push(item);
   }
-  // Çeşitlilik yüzünden eksik kaldıysa kalanlarla tamamla.
   for (const item of candidates) {
     if (chosen.length >= limit) break;
     if (chosen.includes(item)) continue;
+    used.set(item.market, (used.get(item.market) ?? 0) + 1);
+    chosen.push(item);
+  }
+  for (const item of fallback) {
+    if (chosen.length >= limit) break;
     chosen.push(item);
   }
   return chosen.slice(0, limit);
@@ -211,8 +220,12 @@ export async function runMixedTick(
   let graded = 0;
 
   const todays = data.picks.filter((pick) => pick.dateKey === dateKey);
-  if (todays.length === 0) {
-    const picks = selectMixedPicks(matches).map((item) => makePick(item, dateKey));
+  // Gün 5 tahmine tamamlanır (aynı maç iki kez yazılmaz).
+  const needed = MIXED_PER_DAY - todays.length;
+  if (needed > 0) {
+    const existing = new Set(todays.map((pick) => pick.matchId));
+    const pool = matches.filter((match) => !existing.has(match.id));
+    const picks = selectMixedPicks(pool, needed).map((item) => makePick(item, dateKey));
     if (picks.length > 0) {
       data.picks.push(...picks);
       created = picks.length;
