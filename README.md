@@ -179,9 +179,9 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **Model karnesi (`/basar`):** Brier skoru, olasılık dilimlerine göre kalibrasyon tablosu
   (%50-59 … %90+; "dediği" vs "gerçekleşen"), değer grubu bazında isabet ve bahis türü bazında oran.
   Sonuçlanmış seçim yokken tüm hücreler `—` gösterilir; **hiçbir sayı uydurulmaz.**
-- **Şema:** `coupons(id, date_key, kind, status, result, probability, model_version, payload jsonb, updated_at)`,
-  `predictions(coupon_id, match_id, market, probability, open/close_market_probability, odds, outcome, …)`;
-  `unique(coupon_id, match_id, market)` sayesinde yazma idempotent, sonuçlar `syncPredictionResults()` ile
+- **Şema:** `gr_coupons(id, date_key, kind, status, result, probability, model_version, payload jsonb, updated_at)`,
+  `gr_predictions(coupon_id, match_id, market, probability, open/close_market_probability, edge, outcome, …)`;
+  `unique(coupon_id, match_id, market)` — tablolar `gr_` önekiyle ayrı tutulur, eski/başka şemalarla çakışmaz sayesinde yazma idempotent, sonuçlar `syncPredictionResults()` ile
   güncellenir.
 
 ### Veritabanını açmak (opsiyonel ama önerilir)
