@@ -110,3 +110,60 @@ export interface NotificationItem {
   at: string;
   couponId: string;
 }
+/* ---------------------- KARIŞIK TAHMİNLER (v21) ------------------------- */
+
+/** Karışık tahmin pazarları — hepsi sonuçtan (skordan) notlanabilir */
+export type MixedMarket = "over25" | "btts" | "home15" | "away15";
+
+export const MIXED_LABEL: Record<MixedMarket, string> = {
+  over25: "2.5 ÜST",
+  btts: "KG VAR",
+  home15: "EV 1.5 ÜST",
+  away15: "DEP 1.5 ÜST",
+};
+
+export const MIXED_LONG: Record<MixedMarket, string> = {
+  over25: "2.5 üst gol",
+  btts: "karşılıklı gol var",
+  home15: "ev sahibi 1.5 üst gol",
+  away15: "deplasman 1.5 üst gol",
+};
+
+export type MixedOutcome = "pending" | "hit" | "miss" | "void";
+
+export interface MixedPick {
+  id: string;
+  dateKey: string;
+  matchId: string;
+  leagueSlug: string;
+  league: string;
+  home: string;
+  away: string;
+  kickoff: string;
+  market: MixedMarket;
+  label: string;
+  /** Model olasılığı (0-1) */
+  probability: number;
+  confidence: number;
+  outcome: MixedOutcome;
+  /** "2-1" gibi gerçek skor (bitince) */
+  actual: string | null;
+  state: "pre" | "in" | "post";
+  createdAt: string;
+}
+
+export interface MixedStats {
+  settled: number;
+  hits: number;
+  misses: number;
+  /** 0-1, sonuçlanmış tahminlerde isabet oranı (yoksa null) */
+  rate: number | null;
+  firstDate: string | null;
+  lastDate: string | null;
+}
+
+export interface MixedBoard {
+  today: MixedPick[];
+  history: MixedPick[];
+  stats: MixedStats;
+}

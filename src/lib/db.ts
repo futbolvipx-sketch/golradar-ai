@@ -83,6 +83,19 @@ async function bootstrap(sql: Sql): Promise<void> {
   await step("gr_predictions tarih indeksi", () => sql`create index if not exists gr_predictions_date_idx on gr_predictions (date_key)`);
   await step("gr_predictions sonuç indeksi", () => sql`create index if not exists gr_predictions_outcome_idx on gr_predictions (outcome)`);
 
+  // Karışık tahminler (günlük 3 maç, skordan notlanır)
+  await step("gr_mixed_picks tablosu", () => sql`create table if not exists gr_mixed_picks (
+    id text primary key,
+    date_key text not null,
+    market text not null,
+    probability real not null,
+    outcome text not null default 'pending',
+    payload jsonb not null,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now()
+  )`);
+  await step("gr_mixed_picks tarih indeksi", () => sql`create index if not exists gr_mixed_picks_date_idx on gr_mixed_picks (date_key)`);
+
   // Web push abonelikleri (telefon bildirimi)
   await step("gr_push_subs tablosu", () => sql`create table if not exists gr_push_subs (
     endpoint text primary key,

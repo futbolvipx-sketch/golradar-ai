@@ -3682,3 +3682,229 @@ body {
 .push-test:hover {
   color: var(--ink);
 }
+
+/* --- v21 · karışık tahminler sekmesi --- */
+.mix-wrap {
+  margin-top: 10px;
+}
+
+.mix-hero {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px 16px 12px;
+  background: linear-gradient(165deg, rgba(51, 221, 121, 0.09), rgba(10, 21, 15, 0.92));
+}
+
+.mix-hero-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.mix-big {
+  font-size: 2.5rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--green);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mix-big em {
+  font-style: normal;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--dim);
+}
+
+.mix-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mix-head-copy b {
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.mix-head-copy em {
+  font-style: normal;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.mix-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.mix-chip {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.mix-chip.is-hit {
+  color: var(--green);
+  border-color: rgba(51, 221, 121, 0.35);
+  background: rgba(51, 221, 121, 0.1);
+}
+
+.mix-chip.is-miss {
+  color: var(--red);
+  border-color: rgba(255, 107, 107, 0.35);
+  background: rgba(255, 107, 107, 0.1);
+}
+
+.mix-chip.is-dim {
+  color: var(--dim);
+}
+
+.mix-note {
+  margin: 10px 0 0;
+  font-size: 0.68rem;
+  line-height: 1.5;
+  color: var(--dim);
+}
+
+.mix-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mix-row {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.mix-row.is-hit {
+  border-color: rgba(51, 221, 121, 0.3);
+  background: linear-gradient(90deg, rgba(51, 221, 121, 0.12), rgba(10, 21, 15, 0.9) 55%);
+}
+
+.mix-row.is-miss {
+  border-color: rgba(255, 107, 107, 0.32);
+  background: linear-gradient(90deg, rgba(255, 107, 107, 0.13), rgba(10, 21, 15, 0.9) 55%);
+}
+
+.mix-date {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: var(--dim);
+  letter-spacing: 0.02em;
+}
+
+.mix-teams {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 0.78rem;
+}
+
+.mix-teams b {
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mix-teams i {
+  font-style: normal;
+  font-weight: 800;
+  font-size: 0.8rem;
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+  padding: 2px 7px;
+  flex: 0 0 auto;
+}
+
+.mix-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.mix-badge.is-hit {
+  color: #0f1a14;
+  background: var(--green);
+  border-color: transparent;
+}
+
+.mix-badge.is-miss {
+  color: #2a0b0b;
+  background: var(--red);
+  border-color: transparent;
+}
+
+.mix-badge.is-live {
+  color: var(--cyan);
+  border-color: rgba(77, 216, 255, 0.4);
+  background: rgba(77, 216, 255, 0.1);
+}
+
+.mix-badge.is-void {
+  color: var(--dim);
+  border-style: dashed;
+}
+
+.mix-sub {
+  margin: 8px 2px 0;
+  font-size: 0.66rem;
+  color: var(--dim);
+}
+
+.mix-empty {
+  margin: 10px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.mix-more {
+  margin-top: 10px;
+  width: 100%;
+  padding: 10px;
+  border-radius: var(--radius-xs);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.sub-title-note {
+  font-style: normal;
+  font-size: 0.62rem;
+  font-weight: 500;
+  color: var(--dim);
+  margin-left: 6px;
+}

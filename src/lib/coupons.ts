@@ -19,6 +19,7 @@ import {
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
 import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import { pushConfigured, sendPushToAll } from "./push";
+import { hydrateMixedFromDb, runMixedTick } from "./mixed";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
 import { cornerTeamEstimate, firstHalfTeamEstimate, getTeamSplits, type TeamSplits } from "./team-splits";
 import type { AnalyzedMatch } from "./types";
@@ -835,6 +836,8 @@ export interface TickResult {
   updated: number;
   finished: number;
   closingCaptured?: number;
+  mixedCreated?: number;
+  mixedGraded?: number;
 }
 
 export function runCouponTick(force = false): Promise<TickResult> {
@@ -852,6 +855,10 @@ export function runCouponTick(force = false): Promise<TickResult> {
     );
 
     const created = await ensureDayCoupons(dateKey, feed.matches, force);
+
+    // Karışık tahminler: günün 3 maçı + sonuç notlama (skordan)
+    await hydrateMixedFromDb().catch(() => 0);
+    const mixed = await runMixedTick(dateKey, feed.matches).catch(() => ({ created: 0, graded: 0 }));
 
     const todayIndex = new Map<string, MatchFacts>(
       feed.matches.map((match) => [
@@ -961,6 +968,8 @@ export function runCouponTick(force = false): Promise<TickResult> {
       updated,
       finished,
       closingCaptured,
+      mixedCreated: mixed.created,
+      mixedGraded: mixed.graded,
     };
   })().finally(() => {
     running = null;

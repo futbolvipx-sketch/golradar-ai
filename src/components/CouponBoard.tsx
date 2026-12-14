@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
+import { MixedBoard } from "@/components/MixedBoard";
 import type { LiveStatsPayload } from "@/lib/live";
 import {
   COUPON_KINDS,
@@ -11,6 +12,7 @@ import {
   type Coupon,
   type CouponKind,
   type CouponSelection,
+  type MixedBoard as MixedBoardData,
 } from "@/lib/coupon-types";
 
 interface LiveStats {
@@ -71,15 +73,20 @@ function OutcomeTag({ selection }: { selection: CouponSelection }) {
 
 export function CouponBoard({
   coupons,
+  mixed,
   initialLive = {},
 }: {
   coupons: Record<CouponKind, Coupon | null>;
+  mixed?: MixedBoardData | null;
   initialLive?: Record<string, LiveStatsPayload>;
 }) {
+  // Sekmeler: üç kupon türü + karışık tahminler
+  type Tab = CouponKind | "mixed";
   // Varsayılan sekme: kuponu olan ilk tür (yoksa gol).
-  const [kind, setKind] = useState<CouponKind>(
+  const [tab, setTab] = useState<Tab>(
     () => COUPON_KINDS.find((item) => coupons[item] !== null) ?? "goal",
   );
+  const kind: CouponKind = tab === "mixed" ? "goal" : tab;
   const [live, setLive] = useState<Record<string, LiveStats>>(initialLive);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
@@ -125,16 +132,37 @@ export function CouponBoard({
             key={item}
             type="button"
             role="tab"
-            aria-selected={kind === item}
-            className={`msw-btn ${kind === item ? "is-active" : ""}`}
-            onClick={() => setKind(item)}
+            aria-selected={tab === item}
+            className={`msw-btn ${tab === item ? "is-active" : ""}`}
+            onClick={() => setTab(item)}
           >
             <span className="msw-label">{COUPON_KIND_SHORT[item]}</span>
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "mixed"}
+          className={`msw-btn ${tab === "mixed" ? "is-active" : ""}`}
+          onClick={() => setTab("mixed")}
+        >
+          <span className="msw-label">Karışık</span>
+        </button>
       </div>
 
-      {coupon ? (
+      {tab === "mixed" ? (
+        <div className="mix-wrap">
+          {mixed ? (
+            <MixedBoard board={mixed} />
+          ) : (
+            <p className="mix-empty">Karışık tahminler hazırlanıyor.</p>
+          )}
+        </div>
+      ) : null}
+
+      {tab !== "mixed" ? (
+        <>
+          {coupon ? (
         <CouponCard
           coupon={coupon}
           live={live}
@@ -155,7 +183,9 @@ export function CouponBoard({
             {COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur ve bir daha yenisi eklenmez.
           </p>
         </section>
-      )}
+          )}
+        </>
+      ) : null}
     </div>
   );
 }

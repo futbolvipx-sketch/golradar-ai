@@ -1,0 +1,358 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { AnalyzedMatch } from "./types";
+import {
+  MIXED_LABEL,
+  MIXED_LONG,
+  type MixedBoard,
+  type MixedMarket,
+  type MixedPick,
+  type MixedStats,
+} from "./coupon-types";
+import { fetchAllEvents, type EspnEvent } from "./espn";
+import { isFriendlyLeague } from "./league-weight";
+
+/* ==========================================================================
+   KARIŞIK TAHMİNLER
+   Her gün 3 maç seçilir; her maç için skordan notlanabilen pazarlardan
+   (2.5 üst · KG var · ev 1.5 üst · dep 1.5 üst) EN GÜVENLİ olanı yazılır.
+   Sonuçlar ESPN skorboard'undan otomatik işlenir: tuttu / tutmadı / iptal.
+   Hiçbir oran uydurulmaz; isabet yüzdesi yalnız sonuçlanmış tahminlerden gelir.
+   ========================================================================== */
+
+const DATA_DIR = join(process.cwd(), ".data");
+const FILE = join(DATA_DIR, "mixed.json");
+/** Günlük karışık tahmin sayısı */
+export const MIXED_PER_DAY = 3;
+/** Bir tahminin yazılabilmesi için gereken en düşük model olasılığı */
+const MIN_PROBABILITY = 0.62;
+const MAX_STORE_DAYS = 60;
+
+interface FileStore {
+  version: 1;
+  picks: MixedPick[];
+}
+
+let cache: FileStore | null = null;
+
+function readStore(): FileStore {
+  if (cache) return cache;
+  try {
+    if (existsSync(FILE)) {
+      const parsed = JSON.parse(readFileSync(FILE, "utf8")) as FileStore;
+      if (parsed && parsed.version === 1 && Array.isArray(parsed.picks)) {
+        cache = parsed;
+        return cache;
+      }
+    }
+  } catch {
+    /* ilk çalıştırma */
+  }
+  cache = { version: 1, picks: [] };
+  return cache;
+}
+
+function saveStore(): void {
+  const data = readStore();
+  const days = [...new Set(data.picks.map((pick) => pick.dateKey))].sort().slice(-MAX_STORE_DAYS);
+  const keep = new Set(days);
+  data.picks = data.picks.filter((pick) => keep.has(pick.dateKey));
+  try {
+    if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(FILE, JSON.stringify(data), "utf8");
+  } catch {
+    /* yoksay */
+  }
+}
+
+/* ------------------------- olasılık hesapları ---------------------------- */
+
+function poissonAtLeast(mean: number, minGoals: number): number {
+  if (!Number.isFinite(mean) || mean <= 0) return 0;
+  let cumulative = 0;
+  let term = Math.exp(-mean);
+  for (let k = 0; k < minGoals; k += 1) {
+    if (k > 0) term *= mean / k;
+    cumulative += term;
+  }
+  return Math.min(0.99, Math.max(0.01, 1 - cumulative));
+}
+
+/** Bir maç için pazarların model olasılıkları (Poisson, takım xG'lerinden) */
+export function mixedMarketProbabilities(match: AnalyzedMatch): Record<MixedMarket, number> {
+  const homeGoals = Math.max(0.15, match.prediction.xgHome);
+  const awayGoals = Math.max(0.15, match.prediction.xgAway);
+  const homeScores = poissonAtLeast(homeGoals, 1);
+  const awayScores = poissonAtLeast(awayGoals, 1);
+  return {
+    // Model zaten 2.5 üst olasılığını hesaplıyor; onu kullanıyoruz.
+    over25: Math.min(0.97, Math.max(0.03, match.goalProb.over25)),
+    btts: Math.min(0.97, Math.max(0.03, homeScores * awayScores)),
+    home15: poissonAtLeast(homeGoals, 2),
+    away15: poissonAtLeast(awayGoals, 2),
+  };
+}
+
+interface Scored {
+  match: AnalyzedMatch;
+  market: MixedMarket;
+  probability: number;
+}
+
+/** Günün karışık tahminleri: maç başına en güvenli pazar, farklı pazar tercih edilir. */
+export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY): Scored[] {
+  const candidates: Scored[] = [];
+  for (const match of matches) {
+    if (match.state !== "pre") continue;
+    if (isFriendlyLeague(match.league)) continue;
+    const probabilities = mixedMarketProbabilities(match);
+    let best: { market: MixedMarket; probability: number } | null = null;
+    for (const market of Object.keys(probabilities) as MixedMarket[]) {
+      const probability = probabilities[market];
+      if (probability < MIN_PROBABILITY) continue;
+      if (!best || probability > best.probability) best = { market, probability };
+    }
+    if (best) candidates.push({ match, market: best.market, probability: best.probability });
+  }
+
+  candidates.sort((a, b) => b.probability - a.probability);
+
+  // Pazar çeşitliliği: aynı pazardan 2'den fazla yazılmasın (mümkünse).
+  const used = new Map<MixedMarket, number>();
+  const chosen: Scored[] = [];
+  for (const item of candidates) {
+    if (chosen.length >= limit) break;
+    const count = used.get(item.market) ?? 0;
+    if (count >= 2) continue;
+    used.set(item.market, count + 1);
+    chosen.push(item);
+  }
+  // Çeşitlilik yüzünden eksik kaldıysa kalanlarla tamamla.
+  for (const item of candidates) {
+    if (chosen.length >= limit) break;
+    if (chosen.includes(item)) continue;
+    chosen.push(item);
+  }
+  return chosen.slice(0, limit);
+}
+
+function makePick(item: Scored, dateKey: string): MixedPick {
+  const { match, market } = item;
+  return {
+    id: `X-${dateKey}-${match.id}-${market}`,
+    dateKey,
+    matchId: match.id,
+    leagueSlug: match.league.slug,
+    league: `${match.league.flag} ${match.league.shortName}`,
+    home: match.home.shortName,
+    away: match.away.shortName,
+    kickoff: match.kickoff,
+    market,
+    label: MIXED_LABEL[market],
+    probability: Math.round(item.probability * 1000) / 1000,
+    confidence: Math.round(
+      Math.min(96, item.probability * 100 * 0.75 + match.prediction.confidence * 0.25),
+    ),
+    outcome: "pending",
+    actual: null,
+    state: "pre",
+    createdAt: new Date().toISOString(),
+  };
+}
+
+/* ----------------------------- notlama ---------------------------------- */
+
+function parseScore(event: EspnEvent): { home: number; away: number } | null {
+  const home = Number.parseInt(event.home.score ?? "", 10);
+  const away = Number.parseInt(event.away.score ?? "", 10);
+  if (!Number.isFinite(home) || !Number.isFinite(away)) return null;
+  return { home, away };
+}
+
+function gradeAgainst(market: MixedMarket, score: { home: number; away: number }): "hit" | "miss" {
+  switch (market) {
+    case "over25":
+      return score.home + score.away > 2.5 ? "hit" : "miss";
+    case "btts":
+      return score.home > 0 && score.away > 0 ? "hit" : "miss";
+    case "home15":
+      return score.home >= 2 ? "hit" : "miss";
+    case "away15":
+      return score.away >= 2 ? "hit" : "miss";
+    default:
+      return "miss";
+  }
+}
+
+function isCancelledDetail(detail: string): boolean {
+  return /postpon|cancel|abandon|suspend|ertelen/i.test(detail);
+}
+
+async function eventsForDate(dateKey: string): Promise<Map<string, EspnEvent>> {
+  const events = await fetchAllEvents(dateKey).catch(() => [] as EspnEvent[]);
+  return new Map(events.map((event) => [event.id, event]));
+}
+
+export interface MixedTickResult {
+  created: number;
+  graded: number;
+}
+
+/**
+ * Günün karışık tahminlerini kurar (günde tek sefer) ve bekleyenleri notlar.
+ */
+export async function runMixedTick(
+  dateKey: string,
+  matches: AnalyzedMatch[],
+): Promise<MixedTickResult> {
+  const data = readStore();
+  let created = 0;
+  let graded = 0;
+
+  const todays = data.picks.filter((pick) => pick.dateKey === dateKey);
+  if (todays.length === 0) {
+    const picks = selectMixedPicks(matches).map((item) => makePick(item, dateKey));
+    if (picks.length > 0) {
+      data.picks.push(...picks);
+      created = picks.length;
+    }
+  }
+
+  // Bekleyenleri tarih tarih notla (her gün için tek skorboard isteği).
+  const pending = data.picks.filter((pick) => pick.outcome === "pending");
+  const dates = [...new Set(pending.map((pick) => pick.dateKey))];
+  for (const date of dates) {
+    const events = await eventsForDate(date);
+    for (const pick of pending) {
+      if (pick.dateKey !== date) continue;
+      const event = events.get(pick.matchId);
+      if (!event) continue;
+      pick.state = event.state;
+      if (isCancelledDetail(event.statusDetail)) {
+        pick.outcome = "void";
+        graded += 1;
+        continue;
+      }
+      if (event.state !== "post") continue;
+      const score = parseScore(event);
+      if (!score) continue;
+      pick.actual = `${score.home}-${score.away}`;
+      pick.outcome = gradeAgainst(pick.market, score);
+      graded += 1;
+    }
+  }
+
+  if (created > 0 || graded > 0) {
+    saveStore();
+    void persistMixedPicks(readStore().picks).catch(() => undefined);
+  }
+  return { created, graded };
+}
+
+/** Sunucu yeniden başladığında dosya boşsa tahminleri veritabanından geri yükle. */
+export async function hydrateMixedFromDb(): Promise<number> {
+  const data = readStore();
+  if (data.picks.length > 0) return 0;
+  const restored = await loadMixedPicks().catch(() => [] as MixedPick[]);
+  if (restored.length === 0) return 0;
+  const seen = new Set(data.picks.map((pick) => pick.id));
+  for (const pick of restored) if (!seen.has(pick.id)) data.picks.push(pick);
+  saveStore();
+  return restored.length;
+}
+
+/* ------------------------------ rapor ----------------------------------- */
+
+export function mixedStats(picks: MixedPick[]): MixedStats {
+  const settled = picks.filter((pick) => pick.outcome === "hit" || pick.outcome === "miss");
+  const hits = settled.filter((pick) => pick.outcome === "hit").length;
+  const dates = settled.map((pick) => pick.dateKey).sort();
+  return {
+    settled: settled.length,
+    hits,
+    misses: settled.length - hits,
+    rate: settled.length > 0 ? hits / settled.length : null,
+    firstDate: dates[0] ?? null,
+    lastDate: dates[dates.length - 1] ?? null,
+  };
+}
+
+/** Son N günün karışık tahminleri: bugün + geçmiş + gerçek isabet oranı */
+export function getMixedBoard(days = 15, todayKey?: string): MixedBoard {
+  const data = readStore();
+  const today = todayKey ?? istanbulKey(new Date());
+  const sorted = [...data.picks].sort((a, b) => {
+    if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
+    return (a.kickoff ?? "") < (b.kickoff ?? "") ? -1 : 1;
+  });
+  const todayPicks = sorted.filter((pick) => pick.dateKey === today);
+  const window = sorted
+    .filter((pick) => pick.dateKey !== today)
+    .slice(0, days * MIXED_PER_DAY);
+  return {
+    today: todayPicks,
+    history: window,
+    stats: mixedStats(sorted),
+  };
+}
+
+function istanbulKey(date: Date): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Istanbul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  })
+    .format(date)
+    .replaceAll("-", "");
+}
+
+export function mixedPickReason(pickQuery: MixedPick): string {
+  return `${pickQuery.home} - ${pickQuery.away} · ${MIXED_LONG[pickQuery.market]} · model %${Math.round(
+    pickQuery.probability * 100,
+  )}`;
+}
+
+/* --------------------------- veritabanı ---------------------------------- */
+
+async function persistMixedPicks(picks: MixedPick[]): Promise<number> {
+  const { getDb } = await import("./db");
+  const sql = await getDb();
+  if (!sql) return 0;
+  let written = 0;
+  for (const pick of picks.slice(-400)) {
+    try {
+      await sql`
+        insert into gr_mixed_picks (id, date_key, market, probability, outcome, payload, updated_at)
+        values (
+          ${pick.id}::text, ${pick.dateKey}::text, ${pick.market}::text,
+          ${pick.probability}::real, ${pick.outcome}::text, ${JSON.stringify(pick)}::jsonb, now()
+        )
+        on conflict (id) do update set
+          outcome = excluded.outcome,
+          probability = excluded.probability,
+          payload = excluded.payload,
+          updated_at = now()
+      `;
+      written += 1;
+    } catch {
+      /* yoksay */
+    }
+  }
+  return written;
+}
+
+async function loadMixedPicks(): Promise<MixedPick[]> {
+  const { getDb } = await import("./db");
+  const sql = await getDb();
+  if (!sql) return [];
+  try {
+    const rows = await sql<{ payload: MixedPick }[]>`
+      select payload from gr_mixed_picks order by date_key desc limit 600
+    `;
+    return rows.map((row) => row.payload).filter(Boolean);
+  } catch {
+    return [];
+  }
+}

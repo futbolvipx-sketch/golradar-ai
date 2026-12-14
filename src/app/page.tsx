@@ -5,6 +5,7 @@ import { CouponBoard } from "@/components/CouponBoard";
 import { KeepWarm } from "@/components/KeepWarm";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { COUPON_KINDS, getCouponBoards, type Coupon, type CouponKind } from "@/lib/coupons";
+import { getMixedBoard } from "@/lib/mixed";
 import { getTodayFeed } from "@/lib/feed";
 import { fetchLiveMap } from "@/lib/live";
 
@@ -42,6 +43,7 @@ export default async function HomePage() {
   );
   const initialLive = liveEntries.length > 0 ? await fetchLiveMap(liveEntries, 12) : {};
 
+  const mixed = getMixedBoard(15, feed.dateKey);
   const completedToday = today.filter((coupon) => coupon.status === "completed").length;
 
   return (
@@ -80,7 +82,7 @@ export default async function HomePage() {
       </div>
 
       <main className="screen">
-        <CouponBoard coupons={byKind} initialLive={initialLive} />
+        <CouponBoard coupons={byKind} mixed={mixed} initialLive={initialLive} />
 
         <Link className="track-btn" href="/basar">
           <span className="track-icon" aria-hidden="true">

@@ -261,6 +261,27 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **Not:** kupon boyu değişikliği yeni kurulan kuponlara uygulanır; gün içinde kurulmuş kupon
   değiştirilmez (günde tek kupon kuralı).
 
+## v21 · "Karışık" sekmesi (görseldeki gibi tahmin listesi)
+
+- **Ayrı buton:** üstteki üç kupon butonunun yanına **Karışık** sekmesi eklendi. Kupon değil,
+  **günün 3 maçı için tek tek tahmin** listesi gösterir.
+- **Karışık pazarlar:** her maç için skordan notlanabilen pazarlardan **en güvenli** olanı seçilir:
+  `2.5 ÜST` · `KG VAR` · `EV 1.5 ÜST` · `DEP 1.5 ÜST`. Olasılıklar takım xG'lerinden Poisson ile
+  hesaplanır (KG = iki takımın da gol atma olasılıklarının çarpımı; ev/deplasman 1.5 üst = ilgili
+  takımın 2+ gol atma olasılığı). Eşik %62; pazar çeşitliliği korunur (aynı pazardan en fazla 2).
+  `src/lib/mixed.ts`
+- **Otomatik notlama:** maç bitince ESPN skorboard'undan skor okunur →
+  `2.5 üst` (toplam > 2.5), `KG var` (iki takım da attı), `ev/dep 1.5 üst` (ilgili takım ≥2 gol).
+  Ertelenen/iptal maç **İptal** olur, tuttu/tutmadı sayılmaz.
+- **Ekran (görseldeki düzen):** üstte büyük **%isabet** + `X/Y tahmin tuttu` + tarih aralığı
+  + `✓ Tuttu / ✗ Tutmadı` çipleri; altında satır satır liste: tarih · ev sahibi · **skor** ·
+  deplasman · pazar etiketi ✓/✗. Tutan satır yeşil, tutmayan kırmızı zemin.
+- **Dürüstlük:** yüzde yalnız **sonuçlanmış** tahminlerden gelir; ilk gün `—` gösterilir.
+  Hiçbir oran/başarı sayısı uydurulmaz (görseldeki "%90 · 18/20" tarzı bir iddia yok).
+- **Kalıcılık:** `.data/mixed.json` + PostgreSQL `gr_mixed_picks` (yeniden başlamada geri yüklenir).
+- **Kural notu:** "1.5 üst" burada **takım bazlı** (ev sahibi/deplasman 1.5 üst). Toplam gol 1.5
+  ve İY 1.5 hatları hâlâ üretilmiyor.
+
 ## Komutlar
 
 ```bash
