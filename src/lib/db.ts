@@ -1,0 +1,291 @@
+import postgres from "postgres";
+
+import type { Coupon } from "./coupon-types";
+
+/* ==========================================================================
+   Kalıcı depo (PostgreSQL).
+   DATABASE_URL yoksa ya da bağlantı kurulamazsa uygulama dosya deposuyla
+   (.data/coupons.json) çalışmaya devam eder — hiçbir özellik kırılmaz.
+   ========================================================================== */
+
+type Sql = ReturnType<typeof postgres>;
+
+let client: Sql | null = null;
+let initialising: Promise<Sql | null> | null = null;
+let lastFailure = 0;
+let lastError: string | null = null;
+
+const RETRY_MS = 5 * 60 * 1000;
+
+export interface DbStatus {
+  configured: boolean;
+  connected: boolean;
+  error: string | null;
+}
+
+function connectionString(): string {
+  return (process.env.DATABASE_URL ?? "").trim();
+}
+
+export function dbConfigured(): boolean {
+  return connectionString().length > 0;
+}
+
+async function bootstrap(sql: Sql): Promise<void> {
+  await sql`create table if not exists coupons (
+    id text primary key,
+    date_key text not null,
+    kind text not null,
+    status text not null,
+    result text not null,
+    probability real not null,
+    model_version text,
+    created_at timestamptz not null default now(),
+    updated_at timestamptz not null default now(),
+    payload jsonb not null
+  )`;
+  await sql`create index if not exists coupons_date_idx on coupons (date_key)`;
+
+  await sql`create table if not exists predictions (
+    id bigserial primary key,
+    coupon_id text not null,
+    date_key text not null,
+    kind text not null,
+    model_version text,
+    market text not null,
+    match_id text not null,
+    league_slug text not null,
+    home text not null,
+    away text not null,
+    kickoff timestamptz not null,
+    probability real not null,
+    market_probability real,
+    edge real,
+    confidence integer not null,
+    risk text not null,
+    open_market_probability real,
+    close_market_probability real,
+    outcome text not null default 'pending',
+    actual text,
+    settled_at timestamptz,
+    created_at timestamptz not null default now(),
+    unique (coupon_id, match_id, market)
+  )`;
+  await sql`create index if not exists predictions_date_idx on predictions (date_key)`;
+  await sql`create index if not exists predictions_outcome_idx on predictions (outcome)`;
+}
+
+async function connect(): Promise<Sql | null> {
+  const url = connectionString();
+  if (!url) return null;
+  try {
+    const sql = postgres(url, {
+      max: 3,
+      idle_timeout: 20,
+      connect_timeout: 10,
+      prepare: false,
+      onnotice: () => undefined,
+    });
+    await sql`select 1`;
+    await bootstrap(sql);
+    lastError = null;
+    return sql;
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    lastFailure = Date.now();
+    console.warn(`[db] bağlanılamadı (${lastError}); dosya deposu kullanılacak`);
+    return null;
+  }
+}
+
+/** Bağlantıyı (gerekirse yeniden) döndürür. */
+export async function getDb(): Promise<Sql | null> {
+  if (!dbConfigured()) return null;
+  if (client) return client;
+  if (initialising) return initialising;
+  if (lastFailure && Date.now() - lastFailure < RETRY_MS) return null;
+  initialising = connect().then((sql) => {
+    client = sql;
+    initialising = null;
+    return sql;
+  });
+  return initialising;
+}
+
+export async function dbStatus(): Promise<DbStatus> {
+  const sql = await getDb();
+  return { configured: dbConfigured(), connected: Boolean(sql), error: lastError };
+}
+
+/* ------------------------------- kuponlar -------------------------------- */
+
+/** Kuponları (payload) veritabanına yazar/günceller. */
+export async function persistCoupons(coupons: Coupon[]): Promise<number> {
+  const sql = await getDb();
+  if (!sql || coupons.length === 0) return 0;
+  let written = 0;
+  try {
+    for (const coupon of coupons) {
+      await sql`
+        insert into coupons (id, date_key, kind, status, result, probability, model_version, payload, updated_at)
+        values (${coupon.id}, ${coupon.dateKey}, ${coupon.kind}, ${coupon.status}, ${coupon.result},
+                ${coupon.probability}, ${coupon.modelVersion ?? null}, ${sql.json(coupon as never)}, now())
+        on conflict (id) do update set
+          status = excluded.status,
+          result = excluded.result,
+          probability = excluded.probability,
+          model_version = excluded.model_version,
+          payload = excluded.payload,
+          updated_at = now()
+      `;
+      written += 1;
+    }
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    console.warn(`[db] kupon yazılamadı: ${lastError}`);
+  }
+  return written;
+}
+
+/** Veritabanındaki kuponları (en yeni gün önce) döndürür. */
+export async function loadCoupons(limitDays = 45): Promise<Coupon[]> {
+  const sql = await getDb();
+  if (!sql) return [];
+  try {
+    const rows = await sql<{ payload: Coupon }[]>`
+      select payload from coupons
+      where date_key >= to_char(now() - ${`${limitDays} days`}::interval, 'YYYYMMDD')
+      order by date_key desc, created_at asc
+    `;
+    return rows.map((row) => row.payload);
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    return [];
+  }
+}
+
+/* ------------------------------ tahmin günlüğü --------------------------- */
+
+/** Kupon oluşunca seçimleri tahmin günlüğüne yazar (idempotent). */
+export async function logPredictions(coupon: Coupon): Promise<number> {
+  const sql = await getDb();
+  if (!sql) return 0;
+  let written = 0;
+  try {
+    for (const selection of coupon.selections) {
+      await sql`
+        insert into predictions (
+          coupon_id, date_key, kind, model_version, market, match_id, league_slug, home, away, kickoff,
+          probability, market_probability, edge, confidence, risk, open_market_probability
+        ) values (
+          ${coupon.id}, ${coupon.dateKey}, ${coupon.kind}, ${coupon.modelVersion ?? null},
+          ${selection.type}, ${selection.matchId}, ${selection.leagueSlug}, ${selection.home}, ${selection.away},
+          ${selection.kickoff}, ${selection.probability}, ${selection.marketProbability}, ${selection.edge},
+          ${selection.confidence}, ${selection.risk}, ${selection.marketProbability}
+        )
+        on conflict (coupon_id, match_id, market) do nothing
+      `;
+      written += 1;
+    }
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    console.warn(`[db] tahmin yazılamadı: ${lastError}`);
+  }
+  return written;
+}
+
+/** Sonuç / kapanış oranı güncellemelerini işler (yalnız değişenler için). */
+export async function syncPredictionResults(coupons: Coupon[]): Promise<number> {
+  const sql = await getDb();
+  if (!sql || coupons.length === 0) return 0;
+  let updated = 0;
+  try {
+    for (const coupon of coupons) {
+      for (const selection of coupon.selections) {
+        const settledAt = selection.outcome === "pending" ? null : new Date().toISOString();
+        const closeProbability = selection.closeProbability ?? null;
+        const result = await sql`
+          update predictions set
+            outcome = ${selection.outcome}::text,
+            actual = ${selection.actual}::text,
+            settled_at = case
+              when ${selection.outcome}::text = 'pending' then null
+              else coalesce(settled_at, ${settledAt}::timestamptz)
+            end,
+            close_market_probability = coalesce(${closeProbability}::real, close_market_probability)
+          where coupon_id = ${coupon.id}
+            and match_id = ${selection.matchId}
+            and market = ${selection.type}
+            and (outcome is distinct from ${selection.outcome}::text
+                 or actual is distinct from ${selection.actual}::text
+                 or (${closeProbability}::real is not null
+                     and close_market_probability is distinct from ${closeProbability}::real))
+          returning id
+        `;
+        updated += result.length;
+      }
+    }
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    console.warn(`[db] sonuç yazılamadı: ${lastError}`);
+  }
+  return updated;
+}
+
+/* --------------------------------- raporlar ------------------------------ */
+
+export interface DbReport {
+  totalPicks: number;
+  settledPicks: number;
+  /** Ortalama kapanış − açılış piyasa olasılığı (CLV, puan) */
+  clvAverage: number | null;
+  clvPositive: number;
+  clvSample: number;
+  firstDate: string | null;
+}
+
+/** CLV ve hacim özeti (yalnız piyasa verisi olan seçimler). */
+export async function getDbReport(): Promise<DbReport | null> {
+  const sql = await getDb();
+  if (!sql) return null;
+  try {
+    const [row] = await sql<
+      {
+        total: string;
+        settled: string;
+        clv_avg: string | null;
+        clv_pos: string;
+        clv_n: string;
+        first_date: string | null;
+      }[]
+    >`
+      select
+        count(*) as total,
+        count(*) filter (where outcome in ('hit','miss')) as settled,
+        avg(close_market_probability - open_market_probability) filter (
+          where close_market_probability is not null and open_market_probability is not null
+        ) as clv_avg,
+        count(*) filter (
+          where close_market_probability is not null and open_market_probability is not null
+            and close_market_probability > open_market_probability
+        ) as clv_pos,
+        count(*) filter (
+          where close_market_probability is not null and open_market_probability is not null
+        ) as clv_n,
+        min(date_key) as first_date
+      from predictions
+    `;
+    if (!row) return null;
+    return {
+      totalPicks: Number(row.total),
+      settledPicks: Number(row.settled),
+      clvAverage: row.clv_avg === null ? null : Number(row.clv_avg),
+      clvPositive: Number(row.clv_pos),
+      clvSample: Number(row.clv_n),
+      firstDate: row.first_date,
+    };
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    return null;
+  }
+}

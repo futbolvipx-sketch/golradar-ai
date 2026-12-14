@@ -10,7 +10,14 @@ import {
   type TeamSeasonStats,
 } from "./espn";
 import { getTodayFeed } from "./feed";
+import {
+  loadCoupons,
+  logPredictions,
+  persistCoupons,
+  syncPredictionResults,
+} from "./db";
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
+import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import type { AnalyzedMatch } from "./types";
 
 /* ==========================================================================
@@ -131,6 +138,29 @@ function saveStore(): void {
   }
 }
 
+let hydrated = false;
+
+/**
+ * Dosya deposu boşsa (Render yeniden başladı / disk silindi) kuponları
+ * PostgreSQL'den geri yükler. Böylece geçmiş ve başarı istatistikleri kaybolmaz.
+ */
+export async function hydrateStoreFromDb(force = false): Promise<number> {
+  if (!force && (hydrated || Object.keys(loadStore().days).length > 0)) return 0;
+  const coupons = await loadCoupons();
+  if (coupons.length === 0) {
+    hydrated = true;
+    return 0;
+  }
+  const data = loadStore();
+  for (const coupon of coupons) {
+    const list = data.days[coupon.dateKey] ?? [];
+    if (!list.some((item) => item.id === coupon.id)) list.push(coupon);
+    data.days[coupon.dateKey] = list;
+  }
+  hydrated = true;
+  return coupons.length;
+}
+
 function pushNotification(item: Omit<NotificationItem, "id" | "at">): void {
   const data = loadStore();
   const id = `${item.kind}-${item.couponId}-${Date.now()}`;
@@ -181,6 +211,30 @@ interface Candidate {
   confidence: number;
   analysis: string;
   quality: number;
+  /** Piyasanın ima ettiği olasılık (yoksa null) */
+  marketProbability: number | null;
+  /** model − piyasa */
+  edge: number | null;
+}
+
+const MODEL_VERSION = "poisson-radar-3.0+value";
+
+// Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
+const VALUE_EDGE_PREFERENCE = 0.05;
+
+/** Model + piyasa karşılaştırmalı sıralama puanı (değer öne çıkar). */
+function rankScore(candidate: Candidate): number {
+  const edgeBoost = Math.max(0, Math.min(0.15, candidate.edge ?? 0)) * 140;
+  const marketBonus = candidate.marketProbability !== null ? 4 : 0;
+  return candidate.probability * 100 * 0.5 + candidate.confidence * 0.32 + edgeBoost + marketBonus;
+}
+
+/** Analiz metnine "piyasa X, değer +Y" notu ekler */
+function edgeNote(model: number, market: number | null): string {
+  if (market === null) return "";
+  const diff = (model - market) * 100;
+  const sign = diff >= 0 ? "+" : "";
+  return `. Piyasa ${Math.round(market * 100)}% diyor → değer ${sign}${diff.toFixed(1)} puan`;
 }
 
 function riskOf(type: SelectionType, probability: number): RiskLevel {
@@ -248,9 +302,12 @@ function candidatesFor(
   const over25Base = match.goalProb.over25;
   const over25Prob =
     formOver25 === null ? over25Base : Math.min(0.92, over25Base * 0.78 + formOver25 * 0.22);
+  const over25Market = marketProbAtLine(match.odds, 2.5);
   candidates.push({
     type: "over25",
     probability: over25Prob,
+    marketProbability: over25Market,
+    edge: edgeOf(over25Prob, over25Market),
     confidence: Math.round(
       Math.min(96, over25Prob * 100 * 0.7 + match.prediction.confidence * 0.3),
     ),
@@ -260,7 +317,7 @@ function candidatesFor(
       match.odds ? `, piyasa (${match.odds.provider}) toplam ${match.odds.totalLine} çizgisinde üstü %${Math.round(match.odds.over * 100)} görüyor` : ""
     }. Toplam xG ${(match.prediction.xgHome + match.prediction.xgAway).toFixed(2)}${
       evidence ? `; ${evidence}` : ""
-    }.`,
+    }${edgeNote(over25Prob, over25Market)}.`,
   });
 
   // 2) 8.5 üst korner — gerçek sezon korner verisi + şut hacmi
@@ -281,18 +338,23 @@ function candidatesFor(
   candidates.push({
     type: "corner85",
     probability: cornerProb,
+    marketProbability: null,
+    edge: null,
     confidence: Math.round(Math.min(95, cornerProb * 100 * 0.7 + match.cornerScore * 0.3)),
     quality: 100 - Math.abs(cornerProb - 0.8) * 200 + cornerProb * 10 + (cornerModel.usedRealData ? 6 : 0),
-    analysis: `Korner modeli 8.5 üst için %${Math.round(cornerProb * 100)} veriyor. ${cornerDetail}.`,
+    analysis: `Korner modeli 8.5 üst için %${Math.round(cornerProb * 100)} veriyor. ${cornerDetail}. Korner hattı için piyasa oranı yayınlanmıyor; bu seçim model bazlıdır.`,
   });
 
   // 3) İY 0.5 üst gol — ilk yarıda en az 1 gol
   const htProb = firstHalfProbability(match, calibration);
   const homeGoalsPerMatch =
     homeStats && homeStats.played > 0 ? (match.prediction.xgHome || 0) : match.prediction.xgHome;
+  const htMarket = marketFirstHalfProb(match.odds, calibration.share);
   candidates.push({
     type: "ht05",
     probability: htProb,
+    marketProbability: htMarket,
+    edge: edgeOf(htProb, htMarket),
     confidence: Math.round(
       Math.min(96, htProb * 100 * 0.72 + match.prediction.confidence * 0.28),
     ),
@@ -309,7 +371,7 @@ function candidatesFor(
       match.odds
         ? `; ${match.odds.provider} toplam ${match.odds.totalLine} üstü %${Math.round(match.odds.over * 100)}`
         : ""
-    }${evidence ? `; ${evidence}` : ""}.`,
+    }${evidence ? `; ${evidence}` : ""}${edgeNote(htProb, htMarket)}.`,
   });
 
   return candidates.sort((a, b) => b.quality - a.quality);
@@ -411,18 +473,25 @@ async function buildCoupon(
 
   // Yalnız güvenli (risk: Düşük/Orta) 3 maç. Riskli maç kupondaki yerini DOLDURMAZ:
   // 3 güvenli maç yoksa o kupon hiç oluşturulmaz.
-  const rankScore = (item: { candidate: Candidate }): number =>
-    item.candidate.probability * 100 * 0.55 + item.candidate.confidence * 0.45;
+  const score = (item: { candidate: Candidate }): number => rankScore(item.candidate);
   const qualified = evaluated
     .filter((item) => item.candidate.type === type)
     .filter(
       // Tek ölçüt risk: olasılık eşiğin altındaysa risk "Yüksek" olur ve maç kupona girmez.
       (item) => item.candidate.probability >= selectionThreshold(type),
     )
-    .sort((a, b) => rankScore(b) - rankScore(a));
+    .sort((a, b) => score(b) - score(a));
 
   if (qualified.length < 3) return null;
-  const chosen = qualified.slice(0, 3);
+
+  // Değer tercihi: piyasa olasılığının en az 5 puan üstünde olan adaylar varsa
+  // (en az 3 tane) sadece onlar arasından seç. Yoksa kuponu öldürmemek için
+  // tüm güvenli adaylara dönülür — değer sıralamada yine ağırlıklıdır.
+  const valued = qualified.filter(
+    (item) => item.candidate.edge !== null && item.candidate.edge >= VALUE_EDGE_PREFERENCE,
+  );
+  const pool = valued.length >= 3 ? valued : qualified;
+  const chosen = pool.slice(0, 3);
   const couponProbability = chosen.reduce((acc, item) => acc * item.candidate.probability, 1);
 
   const selections: CouponSelection[] = chosen.map((item) => ({
@@ -435,6 +504,12 @@ async function buildCoupon(
     type: item.candidate.type,
     label: SELECTION_LABEL[item.candidate.type],
     probability: Math.round(item.candidate.probability * 1000) / 1000,
+    marketProbability:
+      item.candidate.marketProbability === null
+        ? null
+        : Math.round(item.candidate.marketProbability * 1000) / 1000,
+    edge: item.candidate.edge === null ? null : Math.round(item.candidate.edge * 1000) / 1000,
+    closeProbability: null,
     confidence: item.candidate.confidence,
     risk: riskOf(item.candidate.type, item.candidate.probability),
     analysis: item.candidate.analysis,
@@ -459,6 +534,7 @@ async function buildCoupon(
     result: "pending",
     reason: null,
     probability: Math.round(couponProbability * 1000) / 1000,
+    modelVersion: MODEL_VERSION,
   };
 }
 
@@ -496,6 +572,7 @@ async function ensureDayCoupons(
     coupons.push(coupon);
     existing.add(kind);
     created += 1;
+    await logPredictions(coupon);
     pushNotification({
       kind: "new",
       couponId: coupon.id,
@@ -509,6 +586,7 @@ async function ensureDayCoupons(
   if (coupons.length > 0) {
     const order: Record<CouponKind, number> = { goal: 0, corner: 1, ht05: 2 };
     data.days[dateKey] = coupons.sort((a, b) => order[a.kind] - order[b.kind]);
+    await persistCoupons(data.days[dateKey] ?? []);
   }
   return created;
 }
@@ -664,6 +742,7 @@ export interface TickResult {
   created: number;
   updated: number;
   finished: number;
+  closingCaptured?: number;
 }
 
 export function runCouponTick(force = false): Promise<TickResult> {
@@ -671,6 +750,8 @@ export function runCouponTick(force = false): Promise<TickResult> {
   running = (async (): Promise<TickResult> => {
     const feed = await getTodayFeed();
     const dateKey = feed.dateKey;
+    // Disk sıfırlanmışsa geçmişi veritabanından geri yükle
+    await hydrateStoreFromDb().catch(() => 0);
     const before = new Set(
       Object.values(loadStore().days)
         .flat()
@@ -697,11 +778,37 @@ export function runCouponTick(force = false): Promise<TickResult> {
     const dayCache = new Map<string, Map<string, MatchFacts>>();
     let updated = 0;
 
+    // Kapanış (CLV) için maç oranları
+    const oddsById = new Map(
+      feed.matches.map((match) => [match.id, match.odds ?? null] as const),
+    );
+    const calibration = await getFirstHalfCalibration().catch(() => null);
+    let closingCaptured = 0;
+
+    const captureClosing = (coupon: Coupon, selection: CouponSelection): void => {
+      if (selection.closeProbability !== null && selection.closeProbability !== undefined) return;
+      if (selection.outcome !== "pending" || selection.state !== "pre") return;
+      if (selection.type === "corner85") return; // korner hattı için oran yayınlanmıyor
+      const minutesToKickoff = (new Date(selection.kickoff).getTime() - Date.now()) / 60_000;
+      if (minutesToKickoff > 45 || minutesToKickoff < -5) return;
+      const odds = oddsById.get(selection.matchId);
+      if (!odds) return;
+      const market =
+        selection.type === "over25"
+          ? marketProbAtLine(odds, 2.5)
+          : marketFirstHalfProb(odds, calibration?.share ?? 0.46);
+      if (market === null) return;
+      selection.closeProbability = Math.round(market * 1000) / 1000;
+      closingCaptured += 1;
+      void coupon;
+    };
+
     for (const [day, coupons] of Object.entries(data.days)) {
       for (const coupon of coupons) {
         const beforeStatus = coupon.status;
         const beforeResult = coupon.result;
         for (const selection of coupon.selections) {
+          if (day === dateKey) captureClosing(coupon, selection);
           if (selection.outcome !== "pending") {
             // yalnızca canlı durum bilgisini tazele
             const facts = await factsFor(selection, day, todayIndex, dayCache);
@@ -742,11 +849,27 @@ export function runCouponTick(force = false): Promise<TickResult> {
     }
 
     saveStore();
+
+    // Kalıcı yazma: bugünün ve dünün kuponları + tahmin sonuçları
+    const persistDays = [dateKey, istanbulDateKey(new Date(Date.now() - 86_400_000))];
+    const persistable = persistDays.flatMap((day) => data.days[day] ?? []);
+    if (persistable.length > 0) {
+      await persistCoupons(persistable).catch(() => 0);
+      await syncPredictionResults(persistable).catch(() => 0);
+    }
+
     const finished = Object.values(data.days)
       .flat()
       .filter((coupon) => coupon.status === "completed" && !before.has(coupon.id)).length;
 
-    return { ok: true, at: new Date().toISOString(), created, updated, finished };
+    return {
+      ok: true,
+      at: new Date().toISOString(),
+      created,
+      updated,
+      finished,
+      closingCaptured,
+    };
   })().finally(() => {
     running = null;
   });
@@ -877,4 +1000,163 @@ export function startCouponManually(id: string): boolean {
     }
   }
   return false;
+}
+
+/* ==========================================================================
+   MODEL KARNESİ — kalibrasyon, değer (edge) ve bahis türü isabeti
+   Yalnız sonuçlanmış seçimler sayılır; bekleyenler yüzdeye girmez.
+   ========================================================================== */
+
+export interface CalibrationBucket {
+  label: string;
+  picks: number;
+  hits: number;
+  /** Bu dilimdeki seçimlerin ortalama model olasılığı (0-1) */
+  predicted: number | null;
+  /** Gerçekleşme oranı (0-1) */
+  actual: number | null;
+}
+
+export interface EdgeGroup {
+  label: string;
+  picks: number;
+  hits: number;
+  rate: number | null;
+  predicted: number | null;
+}
+
+export interface ModelReport {
+  range: StatsRange;
+  label: string;
+  settled: number;
+  hits: number;
+  predictedAverage: number | null;
+  actualRate: number | null;
+  /** Brier skoru (düşük = iyi kalibrasyon) */
+  brier: number | null;
+  buckets: CalibrationBucket[];
+  perMarket: {
+    type: SelectionType;
+    label: string;
+    picks: number;
+    hits: number;
+    rate: number | null;
+    predicted: number | null;
+  }[];
+  edgeGroups: EdgeGroup[];
+}
+
+function rangeFilter(range: StatsRange): (dateKey: string) => boolean {
+  const today = istanbulDateKey();
+  const todayDate = dateKeyToUtc(today);
+  return (dateKey: string): boolean => {
+    if (range === "day") return dateKey === today;
+    const diffDays = Math.floor((todayDate.getTime() - dateKeyToUtc(dateKey).getTime()) / 86_400_000);
+    if (range === "week") return diffDays >= 0 && diffDays < 7;
+    return diffDays >= 0 && diffDays < 30;
+  };
+}
+
+export function getModelReport(range: StatsRange = "month"): ModelReport {
+  const data = loadStore();
+  const inRange = rangeFilter(range);
+  const coupons = Object.entries(data.days)
+    .filter(([dateKey]) => inRange(dateKey))
+    .flatMap(([, list]) => list);
+
+  const picks = coupons.flatMap((coupon) => coupon.selections);
+  const settled = picks.filter(
+    (selection) => selection.outcome === "hit" || selection.outcome === "miss",
+  );
+  const hits = settled.filter((selection) => selection.outcome === "hit").length;
+
+  const predictedAverage =
+    settled.length > 0
+      ? settled.reduce((sum, selection) => sum + selection.probability, 0) / settled.length
+      : null;
+  const actualRate = settled.length > 0 ? hits / settled.length : null;
+  const brier =
+    settled.length > 0
+      ? settled.reduce((sum, selection) => {
+          const outcome = selection.outcome === "hit" ? 1 : 0;
+          return sum + (selection.probability - outcome) ** 2;
+        }, 0) / settled.length
+      : null;
+
+  const bucketDefs: { label: string; min: number; max: number }[] = [
+    { label: "%50-59", min: 0.5, max: 0.6 },
+    { label: "%60-69", min: 0.6, max: 0.7 },
+    { label: "%70-79", min: 0.7, max: 0.8 },
+    { label: "%80-89", min: 0.8, max: 0.9 },
+    { label: "%90+", min: 0.9, max: 1.01 },
+  ];
+
+  const buckets: CalibrationBucket[] = bucketDefs.map((bucket) => {
+    const inBucket = settled.filter(
+      (selection) => selection.probability >= bucket.min && selection.probability < bucket.max,
+    );
+    const bucketHits = inBucket.filter((selection) => selection.outcome === "hit").length;
+    return {
+      label: bucket.label,
+      picks: inBucket.length,
+      hits: bucketHits,
+      predicted:
+        inBucket.length > 0
+          ? inBucket.reduce((sum, selection) => sum + selection.probability, 0) / inBucket.length
+          : null,
+      actual: inBucket.length > 0 ? bucketHits / inBucket.length : null,
+    };
+  });
+
+  const perMarket = SELECTION_TYPES.map((type) => {
+    const ofType = settled.filter((selection) => selection.type === type);
+    const typeHits = ofType.filter((selection) => selection.outcome === "hit").length;
+    return {
+      type,
+      label: SELECTION_LABEL[type],
+      picks: ofType.length,
+      hits: typeHits,
+      rate: ofType.length > 0 ? typeHits / ofType.length : null,
+      predicted:
+        ofType.length > 0
+          ? ofType.reduce((sum, selection) => sum + selection.probability, 0) / ofType.length
+          : null,
+    };
+  });
+
+  const groupOf = (selection: CouponSelection): string => {
+    if (selection.edge === null || selection.edge === undefined) return "Piyasa verisi yok";
+    if (selection.edge >= 0.05) return "Değer ≥ +5 puan";
+    if (selection.edge >= 0) return "Değer 0 ile +5";
+    return "Değer negatif";
+  };
+
+  const groupLabels = ["Değer ≥ +5 puan", "Değer 0 ile +5", "Değer negatif", "Piyasa verisi yok"];
+  const edgeGroups: EdgeGroup[] = groupLabels.map((label) => {
+    const group = settled.filter((selection) => groupOf(selection) === label);
+    const groupHits = group.filter((selection) => selection.outcome === "hit").length;
+    return {
+      label,
+      picks: group.length,
+      hits: groupHits,
+      rate: group.length > 0 ? groupHits / group.length : null,
+      predicted:
+        group.length > 0
+          ? group.reduce((sum, selection) => sum + selection.probability, 0) / group.length
+          : null,
+    };
+  });
+
+  return {
+    range,
+    label: range === "day" ? "Bugün" : range === "week" ? "Son 7 gün" : "Son 30 gün",
+    settled: settled.length,
+    hits,
+    predictedAverage,
+    actualRate,
+    brier,
+    buckets,
+    perMarket,
+    edgeGroups,
+  };
 }

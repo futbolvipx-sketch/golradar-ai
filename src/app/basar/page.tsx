@@ -1,6 +1,15 @@
 import Link from "next/link";
 
-import { COUPON_KIND_LABEL, getCouponBoards, getCouponStats, SELECTION_LABEL, SELECTION_TYPES, type Coupon } from "@/lib/coupons";
+import {
+  COUPON_KIND_LABEL,
+  getCouponBoards,
+  getCouponStats,
+  getModelReport,
+  SELECTION_LABEL,
+  SELECTION_TYPES,
+  type Coupon,
+} from "@/lib/coupons";
+import { dbStatus, getDbReport } from "@/lib/db";
 import { getTodayFeed } from "@/lib/feed";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +35,9 @@ export default async function SuccessPage() {
   const feed = await getTodayFeed();
   const boards = await getCouponBoards(); // notlamayı da tetikler (maç bitişleri işlenir)
   const stats = RANGES.map((range) => ({ ...range, data: getCouponStats(range.key) }));
+  const model = getModelReport("month");
+  const database = await dbStatus();
+  const dbReport = database.connected ? await getDbReport() : null;
   const all = [...boards.fresh, ...boards.started, ...boards.completed].sort((a, b) =>
     a.createdAt < b.createdAt ? 1 : -1,
   );
@@ -62,6 +74,79 @@ export default async function SuccessPage() {
 
         <section className="section">
           <div className="section-head">
+            <h2 className="section-title">Model karnesi</h2>
+            <span className="section-note">{model.label} · {model.settled} sonuçlanmış seçim</span>
+          </div>
+
+          <div className="mini-duo is-triple">
+            <div className="mini-card">
+              <span>Ortalama olasılık</span>
+              <b>{model.predictedAverage === null ? "—" : `%${Math.round(model.predictedAverage * 100)}`}</b>
+              <em>modelin dediği</em>
+            </div>
+            <div className="mini-card">
+              <span>Gerçekleşen</span>
+              <b>{model.actualRate === null ? "—" : `%${Math.round(model.actualRate * 100)}`}</b>
+              <em>{model.hits}/{model.settled} tuttu</em>
+            </div>
+            <div className="mini-card">
+              <span>Brier skoru</span>
+              <b>{model.brier === null ? "—" : model.brier.toFixed(3)}</b>
+              <em>küçük = iyi kalibrasyon</em>
+            </div>
+          </div>
+
+          <h3 className="sub-title">Kalibrasyon (olasılık dilimleri)</h3>
+          <table className="cal-table">
+            <thead>
+              <tr>
+                <th>Dilim</th>
+                <th>Seçim</th>
+                <th>Dediği</th>
+                <th>Gerçekleşen</th>
+                <th>Fark</th>
+              </tr>
+            </thead>
+            <tbody>
+              {model.buckets.map((bucket) => {
+                const diff =
+                  bucket.predicted !== null && bucket.actual !== null
+                    ? Math.round((bucket.actual - bucket.predicted) * 100)
+                    : null;
+                return (
+                  <tr key={bucket.label}>
+                    <td>{bucket.label}</td>
+                    <td>{bucket.picks}</td>
+                    <td>{bucket.predicted === null ? "—" : `%${Math.round(bucket.predicted * 100)}`}</td>
+                    <td>{bucket.actual === null ? "—" : `%${Math.round(bucket.actual * 100)}`}</td>
+                    <td className={diff === null ? "" : diff >= 0 ? "is-upside" : "is-downside"}>
+                      {diff === null ? "—" : `${diff > 0 ? "+" : ""}${diff}`}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+
+          <h3 className="sub-title">Değer karnesi (model − piyasa)</h3>
+          <ul className="type-rates">
+            {model.edgeGroups.map((group) => (
+              <li key={group.label}>
+                <span className="tr-label">{group.label}</span>
+                <span className="tr-track">
+                  <i style={{ width: `${Math.min(100, Math.max(2, (group.rate ?? 0) * 100))}%` }} />
+                </span>
+                <span className="tr-value">
+                  {group.rate === null ? "—" : `%${Math.round(group.rate * 100)}`}{" "}
+                  <em>{group.hits}/{group.picks}</em>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="section">
+          <div className="section-head">
             <h2 className="section-title">Bahis türü isabet oranı</h2>
             <span className="section-note">son 30 gün</span>
           </div>
@@ -84,6 +169,51 @@ export default async function SuccessPage() {
               );
             })}
           </ul>
+        </section>
+
+        <section className="section">
+          <div className="section-head">
+            <h2 className="section-title">Kapanış çizgisi (CLV)</h2>
+            <span className="section-note">uzun vadeli avantajın ölçüsü</span>
+          </div>
+          {!database.configured ? (
+            <p className="tabs-note">
+              Veritabanı bağlı değil (DATABASE_URL yok). Kuponlar ve tahminler yalnız dosyada tutuluyor;
+              sunucu yeniden başlarsa geçmiş sıfırlanır. PostgreSQL bağlandığında CLV ölçümü otomatik başlar.
+            </p>
+          ) : !database.connected ? (
+            <p className="tabs-note">
+              PostgreSQL yapılandırılmış ama bağlantı kurulamadı{database.error ? `: ${database.error}` : ""}.
+              Uygulama dosya deposuyla çalışıyor.
+            </p>
+          ) : dbReport && dbReport.clvSample > 0 ? (
+            <div className="mini-duo is-triple">
+              <div className="mini-card">
+                <span>Ortalama CLV</span>
+                <b>
+                  {dbReport.clvAverage === null
+                    ? "—"
+                    : `${dbReport.clvAverage >= 0 ? "+" : ""}${(dbReport.clvAverage * 100).toFixed(1)} pt`}
+                </b>
+                <em>kapanış − açılış piyasa</em>
+              </div>
+              <div className="mini-card">
+                <span>Lehimize kapanan</span>
+                <b>%{Math.round((dbReport.clvPositive / dbReport.clvSample) * 100)}</b>
+                <em>{dbReport.clvPositive}/{dbReport.clvSample} seçim</em>
+              </div>
+              <div className="mini-card">
+                <span>Kayıtlı tahmin</span>
+                <b>{dbReport.totalPicks}</b>
+                <em>{dbReport.settledPicks} sonuçlandı</em>
+              </div>
+            </div>
+          ) : (
+            <p className="tabs-note">
+              Veritabanı bağlı. CLV için seçimlerin kapanış oranları birikiyor; ilk ölçüm maç saatine 45
+              dakika kala alınan oranla oluşur. Şu an kayıtlı tahmin: {dbReport?.totalPicks ?? 0}.
+            </p>
+          )}
         </section>
 
         <section className="section">

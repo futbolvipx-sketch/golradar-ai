@@ -159,6 +159,37 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **Not:** Kuponlar günün **kalan** maç havuzundan kurulur. Gün sonuna doğru havuz daraldığı için
   (ve ücretsiz sunucu yeniden başlarsa) 3 güvenli maç bulunamazsa o kupon o gün oluşmaz — kural gereği.
 
+## v17 · değer filtresi (edge), kalıcı kayıt ve model karnesi
+
+- **Piyasa karşılaştırması:** Her seçimde `marketProbability` (DraftKings toplam oranından çıkarılan
+  piyasa olasılığı) ve `edge = model − piyasa` tutulur. Oran yoksa **uydurulmaz**, alan `null` kalır
+  (8.5 kornerde piyasa verisi yok). Arayüzde kart üzerinde `değer +7.1 pt` / `piyasa oranı yok` etiketi.
+- **Dönüşüm:** DraftKings toplam çizgisi (çoğu zaman 3.5) bizim 2.5 / İY 0.5 çizgimize Poisson ile
+  çevrilir (`src/lib/market.ts`). İY olasılığı ilk yarı gol payı (kalibrasyon ≈ 0.46) ile hesaplanır.
+- **Değer tercihi:** Adaylar arasında en az 3 tanesi `edge ≥ +5 puan` ise kupon **yalnız onlardan**
+  kurulur; değilse kupon ölmez, tüm güvenli adaylar arasından (değer ağırlıklı sıralama ile) seçilir.
+  Not: eşik, henüz sonuçlanmış veriyle doğrulanmadığı için **sert eleme değil tercih** olarak çalışıyor.
+- **PostgreSQL kalıcılığı:** `DATABASE_URL` varsa kuponlar ve tahmin günlüğü (`predictions`) tabloları
+  otomatik oluşturulur, sunucu açılışında `hydrateStoreFromDb()` ile geri yüklenir. Ücretsiz Render
+  yeniden başlamasında kuponlar artık **silinmez**. Bağlantı yoksa uygulama dosya deposuyla çalışmaya
+  devam eder (`/basar` bunu açıkça yazar).
+- **Tahmin günlüğü + CLV:** Her seçim için olasılık, açılış piyasa olasılığı ve maç başlamadan ~45 dk
+  önce yakalanan **kapanış olasılığı** saklanır. `/basar` → *Kapanış çizgisi (CLV)*: ortalama CLV ve
+  kapanışı yendiğimiz seçim sayısı.
+- **Model karnesi (`/basar`):** Brier skoru, olasılık dilimlerine göre kalibrasyon tablosu
+  (%50-59 … %90+; "dediği" vs "gerçekleşen"), değer grubu bazında isabet ve bahis türü bazında oran.
+  Sonuçlanmış seçim yokken tüm hücreler `—` gösterilir; **hiçbir sayı uydurulmaz.**
+- **Şema:** `coupons(id, date_key, kind, status, result, probability, model_version, payload jsonb, updated_at)`,
+  `predictions(coupon_id, match_id, market, probability, open/close_market_probability, odds, outcome, …)`;
+  `unique(coupon_id, match_id, market)` sayesinde yazma idempotent, sonuçlar `syncPredictionResults()` ile
+  güncellenir.
+
+### Veritabanını açmak (opsiyonel ama önerilir)
+
+1. Ücretsiz bir Postgres açın (Neon / Supabase / Render Postgres — `render.yaml` içinde `golradar-db` tanımlı).
+2. Ortam değişkeni olarak `DATABASE_URL` verin (`postgres://…`).
+3. Başka adım yok: tablolar ilk istekte `CREATE TABLE IF NOT EXISTS` ile kurulur, veri otomatik akmaya başlar.
+
 ## Komutlar
 
 ```bash

@@ -216,6 +216,14 @@ function CouponCard({
 
               <div className="cp-sel-meta">
                 <span className="cp-sel-type">{selection.label}</span>
+                {selection.edge !== null && selection.edge !== undefined ? (
+                  <span className={`cp-edge ${selection.edge >= 0.05 ? "is-hit" : selection.edge < 0 ? "is-miss" : ""}`}>
+                    değer {selection.edge >= 0 ? "+" : ""}
+                    {(selection.edge * 100).toFixed(1)} pt
+                  </span>
+                ) : (
+                  <span className="cp-edge">piyasa oranı yok</span>
+                )}
                 <span>
                   {selection.league} · {kickoffShort(selection.kickoff)}
                 </span>

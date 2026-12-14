@@ -60,6 +60,12 @@ export interface CouponSelection {
   label: string;
   /** 0-1 arası tahmini gerçekleşme olasılığı */
   probability: number;
+  /** Piyasanın (DraftKings/ESPN) ima ettiği olasılık — oran yoksa null */
+  marketProbability: number | null;
+  /** model − piyasa (pozitif = değer). Piyasa yoksa null */
+  edge: number | null;
+  /** Maç başlamadan hemen önceki piyasa olasılığı (CLV takibi) */
+  closeProbability?: number | null;
   /** 0-100 güven seviyesi */
   confidence: number;
   risk: RiskLevel;
@@ -89,6 +95,8 @@ export interface Coupon {
   reason: string | null;
   /** Kuponun birleşik olasılığı (seçimlerin çarpımı) */
   probability: number;
+  /** Kuponu üreten model sürümü */
+  modelVersion?: string;
 }
 
 export interface NotificationItem {
