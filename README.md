@@ -138,6 +138,8 @@ ligleri ve kupalar dahil her canlı maç listede.
 
 ## v16 · üç kupon (gol / korner / İY 0.5) + canlı istatistik
 
+> Kupon başına 3 maç kuralı **v20** ile 2 maça indirildi (aşağıya bakın); diğer tüm kurallar geçerli.
+
 - **Her türden tek kupon:** `Gol Kuponu` (2.5 üst gol), `Korner Kuponu` (8.5 üst korner),
   `İY 0.5 Üst Kuponu` (ilk yarıda en az 1 gol). Her biri **tam 3 maç**. Gün içinde ikinci kupon
   üretilmez; iki/üç kuponda aynı maç tekrar etmez.
@@ -235,6 +237,29 @@ ligleri ve kupalar dahil her canlı maç listede.
 - **iOS not:** iPhone'da web push yalnız **iOS 16.4+** ve **Ana Ekrana Ekle** ile çalışır; uygulama
   bunu algılayıp kullanıcıya doğru yolu yazar. Android/Chrome ve masaüstünde doğrudan çalışır.
 - **Metin kuralı:** Başlık ≤ ~60, gövde ≤ ~110 karakter; bildirim tamamen okunur olacak şekilde kısa.
+
+## v20 · "banko" kupon: kupon başına 3 maç → 2 maç
+
+- **Neden:** kupon olasılığı seçimlerin çarpımıdır. 0.70 × 0.70 × 0.70 ≈ **%34**, 0.70 × 0.70 ≈ **%49**.
+  3 maçlık kupon birkaç günde bir tutuyordu; 2 maç hem tutma olasılığını belirgin artırıyor hem de
+  kazancı öngörülebilir kılıyor. Bu yüzden kupon boyu tek sabitten yönetiliyor:
+  `COUPON_SIZE = 2` (`src/lib/coupon-types.ts`).
+- **Kurallar aynı:** her türden günde **tek kupon** (gol / korner / İY 0.5), riskli maç kupona girmez,
+  aynı maç iki kuponda tekrar etmez, 2 güvenli maç yoksa o kupon oluşmaz.
+- **Arayüz:** kart başlığı artık **"2 maçlık banko · tek kupon"**; boş durumda "2 güvenli maç
+  oluştuğunda kupon otomatik kurulur" yazar. `/basar` maç sayısını kuponun kendisinden okur.
+- **Ölçülen etki (14.12.2026, aynı maç havuzu):**
+
+  | Kupon | 3 maç (eski) | 2 maç (yeni) |
+  |---|---|---|
+  | Gol 2.5 üst | %25 | **%39** |
+  | Korner 8.5 üst | %36 | **%59** |
+  | İY 0.5 üst | %44 | **%60** |
+
+- **Model sürümü:** `poisson-radar-3.1+banko` — tahmin günlüğünde hangi kuponun hangi sürümle
+  kurulduğu kayıtlı kalır (eski 3 maçlık kuponlarla karışmaz).
+- **Not:** kupon boyu değişikliği yeni kurulan kuponlara uygulanır; gün içinde kurulmuş kupon
+  değiştirilmez (günde tek kupon kuralı).
 
 ## Komutlar
 

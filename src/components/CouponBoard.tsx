@@ -7,6 +7,7 @@ import {
   COUPON_KINDS,
   COUPON_KIND_LABEL,
   COUPON_KIND_SHORT,
+  COUPON_SIZE,
   type Coupon,
   type CouponKind,
   type CouponSelection,
@@ -145,13 +146,13 @@ export function CouponBoard({
           <header className="cp-head">
             <div className="cp-title">
               <b>{COUPON_KIND_LABEL[kind]}</b>
-              <em>3 maç · hazırlanıyor</em>
+              <em>{COUPON_SIZE} maç · hazırlanıyor</em>
             </div>
             <span className="cp-result is-pending">Kupon yok</span>
           </header>
           <p className="cp-reason">
-            Bugün bu tür için yeterli <b>güvenli</b> maç bulunamadı. Riskli maç kupona alınmaz; 3
-            güvenli maç oluştuğunda kupon otomatik kurulur ve bir daha yenisi eklenmez.
+            Bugün bu tür için yeterli <b>güvenli</b> maç bulunamadı. Riskli maç kupona alınmaz;{" "}
+            {COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur ve bir daha yenisi eklenmez.
           </p>
         </section>
       )}
@@ -180,7 +181,7 @@ function CouponCard({
       <header className="cp-head">
         <div className="cp-title">
           <b>{COUPON_KIND_LABEL[coupon.kind]}</b>
-          <em>3 maç · tek kupon</em>
+          <em>{COUPON_SIZE} maçlık banko · tek kupon</em>
         </div>
         <span className={`cp-result ${result.cls}`}>{result.text}</span>
       </header>

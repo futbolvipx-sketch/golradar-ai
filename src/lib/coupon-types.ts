@@ -26,6 +26,9 @@ export type CouponKind = "goal" | "corner" | "ht05";
 /** Her türden TEK kupon: gol, korner ve İY 0.5. Başka kupon üretilmez. */
 export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05"];
 
+/** Kupon başına maç sayısı — "banko" ürünü (0.70² ≈ %49, 0.70³ ≈ %34) */
+export const COUPON_SIZE = 2;
+
 export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
   goal: "Gol Kuponu",
   corner: "Korner Kuponu",
@@ -107,4 +110,3 @@ export interface NotificationItem {
   at: string;
   couponId: string;
 }
-

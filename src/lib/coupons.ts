@@ -33,6 +33,7 @@ import {
   COUPON_KINDS,
   COUPON_KIND_LABEL,
   COUPON_KIND_SELECTION,
+  COUPON_SIZE,
   SELECTION_LABEL,
   SELECTION_TYPES,
   type Coupon,
@@ -229,10 +230,13 @@ interface Candidate {
   edge: number | null;
 }
 
-const MODEL_VERSION = "poisson-radar-3.0+value";
+const MODEL_VERSION = "poisson-radar-3.1+banko";
 
 // Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
 const VALUE_EDGE_PREFERENCE = 0.05;
+
+// Kupon boyu "banko" ürününden gelir (coupon-types.ts → COUPON_SIZE = 2):
+// 0.70³ ≈ %34 · 0.70² ≈ %49. İstemci de aynı sabiti kullanır.
 
 /** Model + piyasa karşılaştırmalı sıralama puanı (değer öne çıkar). */
 function rankScore(candidate: Candidate): number {
@@ -480,7 +484,7 @@ async function summaryFor(match: AnalyzedMatch) {
 
 /**
  * Günün tek türden (gol ya da korner) kuponu: o tür için en olası ve en güvenli
- * TAM 3 maç seçilir. Türler karıştırılmaz; gün içindeki bütün maç önü maçlar taranır.
+ * COUPON_SIZE (2) maç seçilir. Türler karıştırılmaz; gün içindeki bütün maç önü maçlar taranır.
  */
 async function buildCoupon(
   feedMatches: AnalyzedMatch[],
@@ -496,9 +500,9 @@ async function buildCoupon(
     (match) => match.state === "pre" && leagueWeight(match.league) > 0,
   );
   if (allPre.length === 0) return null;
-  // Diğer kuponda kullanılan maçlar tekrar edilmesin; 3 maç kalmıyorsa havuza dönülür.
+  // Diğer kuponda kullanılan maçlar tekrar edilmesin; yeterli maç kalmıyorsa havuza dönülür.
   const unique = allPre.filter((match) => !excludeIds.includes(match.id));
-  const dayMatches = unique.length >= 3 ? unique : allPre;
+  const dayMatches = unique.length >= COUPON_SIZE ? unique : allPre;
 
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
@@ -557,8 +561,8 @@ async function buildCoupon(
     evaluated.push(...results.filter((item): item is { match: AnalyzedMatch; candidate: Candidate } => item !== null));
   }
 
-  // Yalnız güvenli (risk: Düşük/Orta) 3 maç. Riskli maç kupondaki yerini DOLDURMAZ:
-  // 3 güvenli maç yoksa o kupon hiç oluşturulmaz.
+  // Yalnız güvenli (risk: Düşük/Orta) maçlar. Riskli maç kupondaki yerini DOLDURMAZ:
+  // COUPON_SIZE kadar güvenli maç yoksa o kupon hiç oluşturulmaz.
   const score = (item: { candidate: Candidate; match: AnalyzedMatch }): number =>
     rankScore(item.candidate) * leagueWeight(item.match.league);
   const qualified = evaluated
@@ -569,7 +573,7 @@ async function buildCoupon(
     )
     .sort((a, b) => score(b) - score(a));
 
-  if (qualified.length < 3) return null;
+  if (qualified.length < COUPON_SIZE) return null;
 
   // Değer tercihi: piyasa olasılığının en az 5 puan üstünde olan adaylar varsa
   // (en az 3 tane) sadece onlar arasından seç. Yoksa kuponu öldürmemek için
@@ -577,8 +581,8 @@ async function buildCoupon(
   const valued = qualified.filter(
     (item) => item.candidate.edge !== null && item.candidate.edge >= VALUE_EDGE_PREFERENCE,
   );
-  const pool = valued.length >= 3 ? valued : qualified;
-  const chosen = pool.slice(0, 3);
+  const pool = valued.length >= COUPON_SIZE ? valued : qualified;
+  const chosen = pool.slice(0, COUPON_SIZE);
   const couponProbability = chosen.reduce((acc, item) => acc * item.candidate.probability, 1);
 
   const selections: CouponSelection[] = chosen.map((item) => ({
@@ -626,7 +630,8 @@ async function buildCoupon(
 }
 
 /**
- * Günün iki kuponunu üretir: 2.5 üst gol ve 8.5 üst korner (her biri 3 maç).
+ * Günün üç kuponunu üretir: 2.5 üst gol, 8.5 üst korner, İY 0.5 üst gol
+ * (her biri COUPON_SIZE = 2 maçlık banko).
  * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
 async function ensureDayCoupons(
