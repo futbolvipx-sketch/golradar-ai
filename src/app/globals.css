@@ -3712,6 +3712,11 @@ body {
   gap: 2px;
 }
 
+.mix-big.is-empty {
+  color: var(--muted);
+  font-size: 1.9rem;
+}
+
 .mix-big em {
   font-style: normal;
   font-size: 0.6rem;

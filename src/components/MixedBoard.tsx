@@ -109,18 +109,18 @@ export function MixedBoard({ board }: { board: Board }) {
     <div className="cboard">
       <section className="mix-hero">
         <div className="mix-hero-top">
-          <div className="mix-big">
-            {percent === null ? "—" : `%${percent}`}
-            <em>{percent === null ? "ilk sonuç bekleniyor" : "isabet"}</em>
+          <div className={`mix-big ${percent === null ? "is-empty" : ""}`}>
+            {percent === null ? "0/0" : `%${percent}`}
+            <em>{percent === null ? "sonuç bekleniyor" : "isabet"}</em>
           </div>
           <div className="mix-head-copy">
             <b>
-              {stats.hits}/{stats.settled} tahmin tuttu
+              {stats.settled === 0 ? "Henüz sonuçlanmış tahmin yok" : `${stats.hits}/${stats.settled} tahmin tuttu`}
             </b>
             <em>
               {stats.firstDate && stats.lastDate
                 ? `${dayLabel(stats.firstDate)} – ${dayLabel(stats.lastDate)}`
-                : "gerçek sonuçlardan otomatik hesaplanır"}
+                : "ilk maçlar bitince otomatik dolacak"}
             </em>
           </div>
         </div>
