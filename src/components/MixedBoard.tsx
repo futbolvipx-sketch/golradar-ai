@@ -26,6 +26,8 @@ interface RowProps {
 }
 
 function Row({ pick, live }: RowProps) {
+  // Bozuk/eski kayıt ekranı çökertmesin.
+  if (!pick?.dateKey) return null;
   const hit = pick.outcome === "hit";
   const miss = pick.outcome === "miss";
   const voided = pick.outcome === "void";
@@ -70,7 +72,7 @@ export function MixedBoard({ board }: { board: Board }) {
   const [showAll, setShowAll] = useState(false);
   const [live, setLive] = useState<Record<string, LiveStatsPayload>>({});
 
-  const tracked = [...board.today, ...board.history].filter(
+  const tracked = [...(board?.today ?? []), ...(board?.history ?? [])].filter(
     (pick) => pick.outcome === "pending" || pick.state !== "post",
   );
   const keys = Array.from(
@@ -101,9 +103,11 @@ export function MixedBoard({ board }: { board: Board }) {
     return () => window.clearInterval(timer);
   }, [refresh, keys.length]);
 
-  const { stats } = board;
+  const stats = board?.stats ?? { settled: 0, hits: 0, misses: 0, rate: null, firstDate: null, lastDate: null };
+  const history = board?.history ?? [];
+  const todayList = board?.today ?? [];
   const percent = stats.rate === null ? null : Math.round(stats.rate * 100);
-  const list = showAll ? board.history : board.history.slice(0, 14);
+  const list = showAll ? history : history.slice(0, 14);
 
   return (
     <div className="cboard">
@@ -139,11 +143,11 @@ export function MixedBoard({ board }: { board: Board }) {
       <h3 className="sub-title">
         Bugünün tahminleri <em className="sub-title-note">günde 5 maç · skorlar canlı</em>
       </h3>
-      {board.today.length === 0 ? (
+      {todayList.length === 0 ? (
         <p className="mix-empty">Bugün için henüz karışık tahmin kurulmadı.</p>
       ) : (
         <ul className="mix-list">
-          {board.today.map((pick) => (
+          {todayList.map((pick) => (
             <Row key={pick.id} pick={pick} live={live[`${pick.leagueSlug}:${pick.matchId}`]} />
           ))}
         </ul>
@@ -164,9 +168,9 @@ export function MixedBoard({ board }: { board: Board }) {
               <Row key={pick.id} pick={pick} live={live[`${pick.leagueSlug}:${pick.matchId}`]} />
             ))}
           </ul>
-          {board.history.length > 14 ? (
+          {history.length > 14 ? (
             <button type="button" className="mix-more" onClick={() => setShowAll((value) => !value)}>
-              {showAll ? "Daha az göster" : `Tümünü göster (${board.history.length})`}
+              {showAll ? "Daha az göster" : `Tümünü göster (${history.length})`}
             </button>
           ) : null}
         </>

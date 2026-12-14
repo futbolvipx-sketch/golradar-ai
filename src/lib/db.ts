@@ -203,6 +203,22 @@ export async function persistCoupons(coupons: Coupon[]): Promise<number> {
   return written;
 }
 
+/**
+ * jsonb kolonu bazı sürücü/ayar kombinasyonlarında string dönebiliyor.
+ * Her iki durumu da güvenle nesneye çevirir.
+ */
+function parseJsonValue<T>(value: unknown): T | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string") {
+    try {
+      return JSON.parse(value) as T;
+    } catch {
+      return null;
+    }
+  }
+  return value as T;
+}
+
 /** Veritabanındaki kuponları (en yeni gün önce) döndürür. */
 export async function loadCoupons(limitDays = 45): Promise<Coupon[]> {
   const sql = await getDb();
@@ -213,7 +229,9 @@ export async function loadCoupons(limitDays = 45): Promise<Coupon[]> {
       where date_key >= to_char(now() - ${`${limitDays} days`}::interval, 'YYYYMMDD')
       order by date_key desc, created_at asc
     `;
-    return rows.map((row) => row.payload);
+    return rows
+      .map((row) => parseJsonValue<Coupon>(row.payload))
+      .filter((coupon): coupon is Coupon => Boolean(coupon && coupon.id && coupon.dateKey));
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
     return [];

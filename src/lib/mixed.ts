@@ -36,13 +36,46 @@ interface FileStore {
 
 let cache: FileStore | null = null;
 
+/** Kayıt bozuksa (string/eksik alan) at — ekranı çökertmesin. */
+function sanitizePick(raw: unknown): MixedPick | null {
+  let value: unknown = raw;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return null;
+    }
+  }
+  if (!value || typeof value !== "object") return null;
+  const pick = value as Partial<MixedPick>;
+  if (typeof pick.id !== "string" || typeof pick.dateKey !== "string") return null;
+  if (typeof pick.market !== "string" || typeof pick.label !== "string") return null;
+  if (typeof pick.home !== "string" || typeof pick.away !== "string") return null;
+  if (typeof pick.probability !== "number") return null;
+  return {
+    ...(pick as MixedPick),
+    outcome: pick.outcome ?? "pending",
+    actual: pick.actual ?? null,
+    state: pick.state ?? "pre",
+    kickoff: pick.kickoff ?? "",
+    league: pick.league ?? "",
+    leagueSlug: pick.leagueSlug ?? "",
+    confidence: pick.confidence ?? 60,
+  };
+}
+
 function readStore(): FileStore {
   if (cache) return cache;
   try {
     if (existsSync(FILE)) {
-      const parsed = JSON.parse(readFileSync(FILE, "utf8")) as FileStore;
-      if (parsed && parsed.version === 1 && Array.isArray(parsed.picks)) {
-        cache = parsed;
+      const parsed = JSON.parse(readFileSync(FILE, "utf8")) as { version?: number; picks?: unknown[] };
+      if (parsed && Array.isArray(parsed.picks)) {
+        cache = {
+          version: 1,
+          picks: parsed.picks
+            .map(sanitizePick)
+            .filter((pick): pick is MixedPick => pick !== null),
+        };
         return cache;
       }
     }
@@ -295,7 +328,7 @@ export function mixedStats(picks: MixedPick[]): MixedStats {
 export function getMixedBoard(days = 15, todayKey?: string): MixedBoard {
   const data = readStore();
   const today = todayKey ?? istanbulKey(new Date());
-  const sorted = [...data.picks].sort((a, b) => {
+  const sorted = data.picks.filter((pick) => Boolean(pick?.dateKey)).sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
     return (a.kickoff ?? "") < (b.kickoff ?? "") ? -1 : 1;
   });
@@ -361,10 +394,12 @@ async function loadMixedPicks(): Promise<MixedPick[]> {
   const sql = await getDb();
   if (!sql) return [];
   try {
-    const rows = await sql<{ payload: MixedPick }[]>`
+    const rows = await sql<{ payload: unknown }[]>`
       select payload from gr_mixed_picks order by date_key desc limit 600
     `;
-    return rows.map((row) => row.payload).filter(Boolean);
+    return rows
+      .map((row) => sanitizePick(row.payload))
+      .filter((pick): pick is MixedPick => pick !== null);
   } catch {
     return [];
   }
