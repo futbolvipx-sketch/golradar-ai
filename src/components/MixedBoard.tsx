@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { MixedBoard as Board, MixedPick } from "@/lib/coupon-types";
 import type { LiveStatsPayload } from "@/lib/live";
@@ -81,17 +82,22 @@ function todayKey(pick: MixedPick): string {
 }
 
 export function MixedBoard({ board }: { board: Board }) {
+  const router = useRouter();
   const [showAll, setShowAll] = useState(false);
   const [live, setLive] = useState<Record<string, LiveStatsPayload>>({});
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
+  const trackedRef = useRef<MixedPick[]>([]);
+  const lastBoardRefresh = useRef(0);
 
   const tracked = [...(board?.today ?? []), ...(board?.history ?? [])].filter(
     (pick) => pick.outcome === "pending" || pick.state !== "post",
   );
+  trackedRef.current = tracked;
   const keys = Array.from(
     new Set(tracked.map((pick) => `${pick.leagueSlug}:${pick.matchId}`)),
   ).slice(0, 12);
 
-  // Anlık skor: kupon kartındaki ile aynı uç nokta (20 sn).
+  // Anlık skor: kupon kartındaki ile aynı uç nokta (10 sn).
   const refresh = useCallback(async () => {
     if (keys.length === 0) return;
     try {
@@ -103,15 +109,26 @@ export function MixedBoard({ board }: { board: Board }) {
       const next: Record<string, LiveStatsPayload> = {};
       for (const item of data.items ?? []) next[item.key] = item;
       setLive(next);
+      setUpdatedAt(new Date().toLocaleTimeString("tr-TR", { hour12: false }));
+      // Maç bitmişse sunucu verisi (sonuç notu) tazelensin — en fazla 30 sn'de bir.
+      const finished = trackedRef.current.some(
+        (pick) =>
+          pick.outcome === "pending" &&
+          next[`${pick.leagueSlug}:${pick.matchId}`]?.state === "post",
+      );
+      if (finished && Date.now() - lastBoardRefresh.current > 30_000) {
+        lastBoardRefresh.current = Date.now();
+        router.refresh();
+      }
     } catch {
       /* ağ hatasında mevcut veri kalır */
     }
-  }, [keys.join(",")]);
+  }, [keys.join(","), router]);
 
   useEffect(() => {
     void refresh();
     if (keys.length === 0) return;
-    const timer = window.setInterval(refresh, 20_000);
+    const timer = window.setInterval(refresh, 10_000);
     return () => window.clearInterval(timer);
   }, [refresh, keys.length]);
 
@@ -147,13 +164,16 @@ export function MixedBoard({ board }: { board: Board }) {
         </div>
         <p className="mix-note">
           Her maç için skordan notlanabilen en güvenli pazar yazılır (2.5 üst · KG var · ev/deplasman
-          1.5 üst). Maç başlayınca takım isimlerinin ortasındaki skor anlık güncellenir; sağdaki tahmin
-          etiketi tutunca yeşil, tutmayınca kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
+          1.5 üst). Maç başlayınca takım isimlerinin ortasındaki skor <b>10 saniyede bir</b> güncellenir;
+          sağdaki tahmin etiketi tutunca yeşil, tutmayınca kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
         </p>
       </section>
 
       <h3 className="sub-title">
-        Bugünün tahminleri <em className="sub-title-note">günde 5 maç · skorlar canlı</em>
+        Bugünün tahminleri{" "}
+        <em className="sub-title-note">
+          günde 5 maç · skorlar canlı{updatedAt ? ` · 10 sn'de bir · ${updatedAt}` : ""}
+        </em>
       </h3>
       {todayList.length === 0 ? (
         <p className="mix-empty">Bugün için henüz karışık tahmin kurulmadı.</p>

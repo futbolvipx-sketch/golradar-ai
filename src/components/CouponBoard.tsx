@@ -118,7 +118,7 @@ export function CouponBoard({
   useEffect(() => {
     void refresh();
     const started = coupon?.selections.some((selection) => selection.state !== "pre") ?? false;
-    const timer = window.setInterval(refresh, started ? 20_000 : 120_000);
+    const timer = window.setInterval(refresh, started ? 10_000 : 120_000);
     return () => window.clearInterval(timer);
   }, [coupon?.id, refresh, coupon]);
 
