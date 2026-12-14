@@ -31,8 +31,17 @@ export function dbConfigured(): boolean {
   return connectionString().length > 0;
 }
 
+async function step(name: string, run: () => Promise<unknown>): Promise<void> {
+  try {
+    await run();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new Error(`${name}: ${message}`);
+  }
+}
+
 async function bootstrap(sql: Sql): Promise<void> {
-  await sql`create table if not exists coupons (
+  await step("gr_coupons tablosu", () => sql`create table if not exists gr_coupons (
     id text primary key,
     date_key text not null,
     kind text not null,
@@ -43,10 +52,10 @@ async function bootstrap(sql: Sql): Promise<void> {
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     payload jsonb not null
-  )`;
-  await sql`create index if not exists coupons_date_idx on coupons (date_key)`;
+  )`);
+  await step("gr_coupons indeksi", () => sql`create index if not exists gr_coupons_date_idx on gr_coupons (date_key)`);
 
-  await sql`create table if not exists predictions (
+  await step("gr_predictions tablosu", () => sql`create table if not exists gr_predictions (
     id bigserial primary key,
     coupon_id text not null,
     date_key text not null,
@@ -70,9 +79,9 @@ async function bootstrap(sql: Sql): Promise<void> {
     settled_at timestamptz,
     created_at timestamptz not null default now(),
     unique (coupon_id, match_id, market)
-  )`;
-  await sql`create index if not exists predictions_date_idx on predictions (date_key)`;
-  await sql`create index if not exists predictions_outcome_idx on predictions (outcome)`;
+  )`);
+  await step("gr_predictions tarih indeksi", () => sql`create index if not exists gr_predictions_date_idx on gr_predictions (date_key)`);
+  await step("gr_predictions sonuç indeksi", () => sql`create index if not exists gr_predictions_outcome_idx on gr_predictions (outcome)`);
 }
 
 function makeClient(url: string, ssl: boolean | "require", timeout: number): Sql {
@@ -152,7 +161,7 @@ export async function persistCoupons(coupons: Coupon[]): Promise<number> {
   try {
     for (const coupon of coupons) {
       await sql`
-        insert into coupons (id, date_key, kind, status, result, probability, model_version, payload, updated_at)
+        insert into gr_coupons (id, date_key, kind, status, result, probability, model_version, payload, updated_at)
         values (${coupon.id}, ${coupon.dateKey}, ${coupon.kind}, ${coupon.status}, ${coupon.result},
                 ${coupon.probability}, ${coupon.modelVersion ?? null}, ${sql.json(coupon as never)}, now())
         on conflict (id) do update set
@@ -178,7 +187,7 @@ export async function loadCoupons(limitDays = 45): Promise<Coupon[]> {
   if (!sql) return [];
   try {
     const rows = await sql<{ payload: Coupon }[]>`
-      select payload from coupons
+      select payload from gr_coupons
       where date_key >= to_char(now() - ${`${limitDays} days`}::interval, 'YYYYMMDD')
       order by date_key desc, created_at asc
     `;
@@ -199,7 +208,7 @@ export async function logPredictions(coupon: Coupon): Promise<number> {
   try {
     for (const selection of coupon.selections) {
       await sql`
-        insert into predictions (
+        insert into gr_predictions (
           coupon_id, date_key, kind, model_version, market, match_id, league_slug, home, away, kickoff,
           probability, market_probability, edge, confidence, risk, open_market_probability
         ) values (
@@ -230,7 +239,7 @@ export async function syncPredictionResults(coupons: Coupon[]): Promise<number> 
         const settledAt = selection.outcome === "pending" ? null : new Date().toISOString();
         const closeProbability = selection.closeProbability ?? null;
         const result = await sql`
-          update predictions set
+          update gr_predictions set
             outcome = ${selection.outcome}::text,
             actual = ${selection.actual}::text,
             settled_at = case
@@ -298,7 +307,7 @@ export async function getDbReport(): Promise<DbReport | null> {
           where close_market_probability is not null and open_market_probability is not null
         ) as clv_n,
         min(date_key) as first_date
-      from predictions
+      from gr_predictions
     `;
     if (!row) return null;
     return {
