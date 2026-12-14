@@ -38,7 +38,16 @@ function Row({ pick, live }: RowProps) {
   const score = pick.actual ?? liveScore;
   const inPlay = live?.state === "in" || pick.state === "in";
 
-  const badgeCls = hit ? "is-hit" : miss ? "is-miss" : voided ? "is-void" : inPlay ? "is-live" : "is-pending";
+  // Global .is-hit/.is-miss/.is-void sınıflarıyla çakışmasın diye ayrı adlar.
+  const badgeCls = hit
+    ? "mix-badge-hit"
+    : miss
+      ? "mix-badge-miss"
+      : voided
+        ? "mix-badge-void"
+        : inPlay
+          ? "mix-badge-live"
+          : "mix-badge-wait";
 
   return (
     <li className={`mix-row ${hit ? "is-hit" : ""} ${miss ? "is-miss" : ""}`}>
@@ -49,13 +58,13 @@ function Row({ pick, live }: RowProps) {
       <b className="mix-team is-home">{pick.home}</b>
       <span className="mix-mid">
         <i className={`mix-score ${score ? "" : "is-empty"}`}>{score ?? "–"}</i>
-        <span className={`mix-badge ${badgeCls}`}>
-          {voided ? "İptal" : pick.label}
-          {hit ? " ✓" : miss ? " ✗" : ""}
-        </span>
         {inPlay ? <em className="mix-min">{live?.minute ?? 0}'</em> : null}
       </span>
       <b className="mix-team is-away">{pick.away}</b>
+      <span className={`mix-badge ${badgeCls}`}>
+        {voided ? "İptal" : pick.label}
+        {hit ? " ✓" : miss ? " ✗" : ""}
+      </span>
     </li>
   );
 }
@@ -138,8 +147,8 @@ export function MixedBoard({ board }: { board: Board }) {
         </div>
         <p className="mix-note">
           Her maç için skordan notlanabilen en güvenli pazar yazılır (2.5 üst · KG var · ev/deplasman
-          1.5 üst). Maç başlayınca ortadaki skor anlık güncellenir; tahmin tutunca yeşil, tutmayınca
-          kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
+          1.5 üst). Maç başlayınca takım isimlerinin ortasındaki skor anlık güncellenir; sağdaki tahmin
+          etiketi tutunca yeşil, tutmayınca kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
         </p>
       </section>
 
