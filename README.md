@@ -214,6 +214,28 @@ ligleri ve kupalar dahil her canlı maç listede.
   ihtiyatlı seçimlerdir. Gerçek kalibrasyon `/basar` → *Model karnesi* doldukça görülecek;
   oradaki sonuçlara göre katsayılar güncellenecek.
 
+## v19 · PWA (ana ekrana ekle) + telefon bildirimi (web push)
+
+- **PWA:** `src/app/manifest.ts` → `/manifest.webmanifest`; ikonlar `public/icons/` (192, 512, maskable
+  512, apple-touch 180). `standalone` mod, dikey yön, siyah-yeşil tema. `public/sw.js` service worker
+  uygulama kabuğunu kurar — **sayfa/API yanıtları önbelleklenmez** (oranlar bayatlamasın); yalnız
+  çevrimdışıyken sade bir "bağlantı yok" sayfası gösterilir. Böylece kupon/live veri hiçbir zaman
+  eski hâliyle görünmez.
+- **Web push:** `web-push` + VAPID. Anahtarlar **ortam değişkeninde** durur (`VAPID_PUBLIC_KEY`,
+  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) — repoya yazılmaz.
+  - `GET /api/push/key` → istemciye açık anahtar + kayıtlı cihaz sayısı
+  - `POST/DELETE /api/push/subscribe` → aboneliği kaydet / sil
+  - `POST /api/push/test` → tüm kayıtlı cihazlara deneme bildirimi
+  - Abonelikler PostgreSQL varsa `gr_push_subs` tablosunda, yoksa `.data/push.json` dosyasında.
+- **Kendiliğinden gönderim:** `pushNotification()` (yeni kupon, kupon başladı, sonuç) artık aynı
+  metni **telefon bildirimi** olarak da yollar; akışı bloklamaz, hata olsa bile kupon üretimi devam eder.
+  404/410 dönen ölü abonelikler otomatik silinir.
+- **Arayüz:** Zil → *Telefon bildirimi* satırı: **Aç / Kapat**, durum metni ("Açık · bu cihaz kayıtlı",
+  "Tarayıcıda engellenmiş", "iPhone: önce Ana Ekrana Ekle") ve açıkken **Test bildirimi gönder**.
+- **iOS not:** iPhone'da web push yalnız **iOS 16.4+** ve **Ana Ekrana Ekle** ile çalışır; uygulama
+  bunu algılayıp kullanıcıya doğru yolu yazar. Android/Chrome ve masaüstünde doğrudan çalışır.
+- **Metin kuralı:** Başlık ≤ ~60, gövde ≤ ~110 karakter; bildirim tamamen okunur olacak şekilde kısa.
+
 ## Komutlar
 
 ```bash

@@ -3,6 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { NotificationItem } from "@/lib/coupons";
+import {
+  disablePush,
+  enablePush,
+  pushState as readPushState,
+  registerServiceWorker,
+  sendTestPush,
+  type PushUiState,
+} from "@/lib/push-client";
 
 const STORAGE_ON = "polattips-notify-on";
 const STORAGE_SEEN = "polattips-notify-seen";
@@ -35,6 +43,8 @@ export function AlertBell() {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [support, setSupport] = useState(true);
+  const [push, setPush] = useState<PushUiState>("off");
+  const [pushBusy, setPushBusy] = useState(false);
   const seenRef = useRef<string[]>([]);
 
   const load = useCallback(async (notify: boolean) => {
@@ -61,6 +71,13 @@ export function AlertBell() {
     } catch {
       /* ağ hatası — sessiz */
     }
+  }, []);
+
+  useEffect(() => {
+    void (async () => {
+      await registerServiceWorker();
+      setPush(await readPushState());
+    })();
   }, []);
 
   useEffect(() => {
@@ -98,6 +115,41 @@ export function AlertBell() {
     setOpen(false);
   }
 
+  async function togglePush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      const result = push === "on" ? await disablePush() : await enablePush();
+      setPush(result.state);
+      setToast(result.message);
+      window.setTimeout(() => setToast(null), 9000);
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  async function testPush() {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      setToast(await sendTestPush());
+      window.setTimeout(() => setToast(null), 9000);
+    } finally {
+      setPushBusy(false);
+    }
+  }
+
+  const pushLabel =
+    push === "on"
+      ? "Açık · bu cihaz kayıtlı"
+      : push === "blocked"
+        ? "Tarayıcıda engellenmiş"
+        : push === "unsupported"
+          ? "Bu tarayıcı desteklemiyor"
+          : push === "ios-hint"
+            ? "iPhone: önce “Ana Ekrana Ekle”"
+            : "Kapalı · uygulama kapalıyken de haber verir";
+
   const unseen = items.filter((item) => !seenRef.current.includes(item.id)).length;
 
   return (
@@ -134,9 +186,29 @@ export function AlertBell() {
               {enabled ? "Açık" : "Kapalı"}
             </button>
           </div>
+          <div className="push-row">
+            <div className="push-copy">
+              <b>Telefon bildirimi</b>
+              <em>{pushLabel}</em>
+            </div>
+            <button
+              type="button"
+              className={`push-btn ${push === "on" ? "is-on" : ""}`}
+              onClick={togglePush}
+              disabled={pushBusy || push === "unsupported" || push === "ios-hint"}
+            >
+              {pushBusy ? "..." : push === "on" ? "Kapat" : "Aç"}
+            </button>
+          </div>
+          {push === "on" ? (
+            <button type="button" className="push-test" onClick={testPush} disabled={pushBusy}>
+              Test bildirimi gönder
+            </button>
+          ) : null}
           <p className="alert-note">
-            Yeni kupon hazırlandığında, kupon başladığında ve sonuçlandığında haber verir. Açıkken 2
-            dakikada bir kontrol eder{support ? "" : " (bu tarayıcı bildirimi desteklemiyor)"}.
+            Yeni kupon hazırlandığında, kupon başladığında ve sonuçlandığında haber verir. Sayfa
+            açıkken 2 dakikada bir kontrol eder; telefon bildirimi açıksa uygulama kapalıyken de
+            gelir{support ? "" : " (bu tarayıcı sayfa içi bildirimi desteklemiyor)"}.
           </p>
           {items.length === 0 ? (
             <p className="alert-empty">Henüz bildirim yok.</p>

@@ -18,6 +18,7 @@ import {
 } from "./db";
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
 import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
+import { pushConfigured, sendPushToAll } from "./push";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
 import { cornerTeamEstimate, firstHalfTeamEstimate, getTeamSplits, type TeamSplits } from "./team-splits";
 import type { AnalyzedMatch } from "./types";
@@ -167,6 +168,15 @@ function pushNotification(item: Omit<NotificationItem, "id" | "at">): void {
   const data = loadStore();
   const id = `${item.kind}-${item.couponId}-${Date.now()}`;
   data.notifications.push({ ...item, id, at: new Date().toISOString() });
+  // Telefon/bilgisayar bildirimi — uygulama kapalıyken de gider (hata akışı bozmaz)
+  if (pushConfigured()) {
+    void sendPushToAll({
+      title: item.title,
+      body: item.body,
+      url: "/",
+      tag: `${item.kind}-${item.couponId}`,
+    }).catch(() => undefined);
+  }
 }
 
 /* --------------------------- seçim hesaplama ------------------------------ */

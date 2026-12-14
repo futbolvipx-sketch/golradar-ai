@@ -82,6 +82,15 @@ async function bootstrap(sql: Sql): Promise<void> {
   )`);
   await step("gr_predictions tarih indeksi", () => sql`create index if not exists gr_predictions_date_idx on gr_predictions (date_key)`);
   await step("gr_predictions sonuç indeksi", () => sql`create index if not exists gr_predictions_outcome_idx on gr_predictions (outcome)`);
+
+  // Web push abonelikleri (telefon bildirimi)
+  await step("gr_push_subs tablosu", () => sql`create table if not exists gr_push_subs (
+    endpoint text primary key,
+    p256dh text not null,
+    auth text not null,
+    created_at timestamptz not null default now(),
+    last_ok_at timestamptz
+  )`);
 }
 
 function makeClient(url: string, ssl: boolean | "require", timeout: number): Sql {
