@@ -181,7 +181,12 @@ function CouponCard({
       <header className="cp-head">
         <div className="cp-title">
           <b>{COUPON_KIND_LABEL[coupon.kind]}</b>
-          <em>{COUPON_SIZE} maçlık banko · tek kupon</em>
+          <em>
+            {coupon.selections.length === COUPON_SIZE
+              ? `${COUPON_SIZE} maçlık banko`
+              : `${coupon.selections.length} maç`}{" "}
+            · tek kupon
+          </em>
         </div>
         <span className={`cp-result ${result.cls}`}>{result.text}</span>
       </header>
