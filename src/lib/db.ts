@@ -75,27 +75,52 @@ async function bootstrap(sql: Sql): Promise<void> {
   await sql`create index if not exists predictions_outcome_idx on predictions (outcome)`;
 }
 
+function makeClient(url: string, ssl: boolean | "require", timeout: number): Sql {
+  return postgres(url, {
+    max: 3,
+    idle_timeout: 20,
+    connect_timeout: timeout,
+    prepare: false,
+    ssl,
+    onnotice: () => undefined,
+  });
+}
+
 async function connect(): Promise<Sql | null> {
   const url = connectionString();
   if (!url) return null;
-  try {
-    const sql = postgres(url, {
-      max: 3,
-      idle_timeout: 20,
-      connect_timeout: 10,
-      prepare: false,
-      onnotice: () => undefined,
-    });
-    await sql`select 1`;
-    await bootstrap(sql);
-    lastError = null;
-    return sql;
-  } catch (error) {
-    lastError = error instanceof Error ? error.message : String(error);
-    lastFailure = Date.now();
-    console.warn(`[db] bağlanılamadı (${lastError}); dosya deposu kullanılacak`);
-    return null;
+  // Render iç (internal) bağlantılarda SSL istemez, dış bağlantılarda ister.
+  // Önce SSL'siz deneriz; hata SSL kaynaklıysa bir kez de SSL ile deneriz.
+  const attempts: Array<{ ssl: boolean | "require"; timeout: number }> = [
+    { ssl: false, timeout: 8 },
+    { ssl: "require", timeout: 12 },
+  ];
+  for (const attempt of attempts) {
+    let client: Sql | null = null;
+    try {
+      client = makeClient(url, attempt.ssl, attempt.timeout);
+      await client`select 1`;
+      await bootstrap(client);
+      lastError = null;
+      return client;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      lastError = message;
+      if (client) {
+        try {
+          await client.end({ timeout: 1 });
+        } catch {
+          /* yoksay */
+        }
+      }
+      const sslRelated = /ssl|tls|certificate|encryption/i.test(message);
+      if (attempt.ssl === false && sslRelated) continue; // SSL ile tekrar dene
+      break;
+    }
   }
+  lastFailure = Date.now();
+  console.warn(`[db] bağlanılamadı (${lastError}); dosya deposu kullanılacak`);
+  return null;
 }
 
 /** Bağlantıyı (gerekirse yeniden) döndürür. */
