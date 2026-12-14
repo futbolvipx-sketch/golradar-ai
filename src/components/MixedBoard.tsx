@@ -42,7 +42,10 @@ function Row({ pick, live }: RowProps) {
 
   return (
     <li className={`mix-row ${hit ? "is-hit" : ""} ${miss ? "is-miss" : ""}`}>
-      <span className="mix-date">{pick.dateKey === todayKey(pick) ? "bugün" : shortDate(pick.dateKey)}</span>
+      <span className="mix-date">
+        {pick.dateKey === todayKey(pick) ? "bugün" : shortDate(pick.dateKey)}
+        {pick.kickoffTime ? <em className="mix-time">{pick.kickoffTime}</em> : null}
+      </span>
       <b className="mix-team is-home">{pick.home}</b>
       <span className="mix-mid">
         <i className={`mix-score ${score ? "" : "is-empty"}`}>{score ?? "–"}</i>

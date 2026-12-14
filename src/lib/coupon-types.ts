@@ -148,6 +148,8 @@ export interface MixedPick {
   outcome: MixedOutcome;
   /** "2-1" gibi gerçek skor (bitince) */
   actual: string | null;
+  /** Başlama saati (İstanbul, "22:00") — sunucuda biçimlenir */
+  kickoffTime?: string;
   state: "pre" | "in" | "post";
   createdAt: string;
 }

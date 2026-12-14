@@ -3794,7 +3794,7 @@ body {
 
 .mix-row {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: 46px minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 8px;
   padding: 10px 12px;
@@ -3814,10 +3814,22 @@ body {
 }
 
 .mix-date {
-  font-size: 0.64rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 0.62rem;
   font-weight: 700;
   color: var(--dim);
   letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.mix-time {
+  font-style: normal;
+  font-size: 0.66rem;
+  font-weight: 800;
+  color: var(--muted);
+  letter-spacing: 0;
 }
 
 .mix-team {

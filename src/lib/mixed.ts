@@ -332,15 +332,29 @@ export function getMixedBoard(days = 15, todayKey?: string): MixedBoard {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
     return (a.kickoff ?? "") < (b.kickoff ?? "") ? -1 : 1;
   });
-  const todayPicks = sorted.filter((pick) => pick.dateKey === today);
+  const withClock = (pick: MixedPick): MixedPick => ({ ...pick, kickoffTime: kickoffClock(pick.kickoff) });
+  const todayPicks = sorted.filter((pick) => pick.dateKey === today).map(withClock);
   const window = sorted
     .filter((pick) => pick.dateKey !== today)
-    .slice(0, days * MIXED_PER_DAY);
+    .slice(0, days * MIXED_PER_DAY)
+    .map(withClock);
   return {
     today: todayPicks,
     history: window,
     stats: mixedStats(sorted),
   };
+}
+
+/** ISO başlama zamanı → İstanbul saati ("22:00") */
+export function kickoffClock(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
 }
 
 function istanbulKey(date: Date): string {
