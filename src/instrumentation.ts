@@ -17,6 +17,7 @@ export async function register(): Promise<void> {
     });
   };
 
-  setTimeout(tick, 20_000);
+  // Soğuk açılışta ilk sayfa isteğiyle yarışmasın diye ilk tur 60 sn sonra.
+  setTimeout(tick, 60_000);
   setInterval(tick, 5 * 60_000);
 }

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 
 import { KeepWarm } from "@/components/KeepWarm";
+import { PwaBoot } from "@/components/PwaBoot";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -60,6 +61,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         {children}
         <KeepWarm />
+        <PwaBoot />
       </body>
     </html>
   );
