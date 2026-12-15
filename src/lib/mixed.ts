@@ -189,6 +189,8 @@ function makePick(item: Scored, dateKey: string): MixedPick {
     league: `${match.league.flag} ${match.league.shortName}`,
     home: match.home.shortName,
     away: match.away.shortName,
+    homeLogo: match.home.logo || undefined,
+    awayLogo: match.away.logo || undefined,
     kickoff: match.kickoff,
     market,
     label: MIXED_LABEL[market],
@@ -325,14 +327,25 @@ export function mixedStats(picks: MixedPick[]): MixedStats {
 }
 
 /** Son N günün karışık tahminleri: bugün + geçmiş + gerçek isabet oranı */
-export function getMixedBoard(days = 15, todayKey?: string): MixedBoard {
+export function getMixedBoard(days = 15, todayKey?: string, matches: AnalyzedMatch[] = []): MixedBoard {
   const data = readStore();
+  const matchById = new Map(matches.map((match) => [match.id, match]));
   const today = todayKey ?? istanbulKey(new Date());
   const sorted = data.picks.filter((pick) => Boolean(pick?.dateKey)).sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
     return (a.kickoff ?? "") < (b.kickoff ?? "") ? -1 : 1;
   });
-  const withClock = (pick: MixedPick): MixedPick => ({ ...pick, kickoffTime: kickoffClock(pick.kickoff) });
+  const withClock = (pick: MixedPick): MixedPick => {
+    const match = matchById.get(pick.matchId);
+    return {
+      ...pick,
+      kickoffTime: kickoffClock(pick.kickoff),
+      // Eski JSON/DB kayıtlarında logo yoksa bugünün ESPN fikstüründen tamamla.
+      homeLogo: pick.homeLogo || match?.home.logo || undefined,
+      awayLogo: pick.awayLogo || match?.away.logo || undefined,
+      league: match ? `${match.league.flag} ${match.league.name}` : pick.league,
+    };
+  };
   const todayPicks = sorted.filter((pick) => pick.dateKey === today).map(withClock);
   const window = sorted
     .filter((pick) => pick.dateKey !== today)

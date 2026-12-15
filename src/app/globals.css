@@ -3983,3 +3983,40 @@ body {
   color: var(--dim);
   margin-left: 6px;
 }
+
+/* Karışık kupon: ESPN takım armaları + açık lig adı */
+.mix-team.is-home,
+.mix-team.is-away {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.mix-team.is-home { justify-content: flex-end; }
+.mix-team.is-away { justify-content: flex-start; }
+.mix-team-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mix-crest {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.28));
+}
+.mix-league {
+  grid-column: 1 / -1;
+  justify-self: center;
+  margin-top: -3px;
+  color: var(--muted);
+  font-size: 0.62rem;
+  font-weight: 650;
+  line-height: 1.3;
+  text-align: center;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 400px) {
+  .mix-crest { width: 17px; height: 17px; flex-basis: 17px; }
+  .mix-team.is-home, .mix-team.is-away { gap: 3px; }
+}

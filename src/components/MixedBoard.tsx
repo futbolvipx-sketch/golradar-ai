@@ -56,16 +56,23 @@ function Row({ pick, live }: RowProps) {
         {pick.dateKey === todayKey(pick) ? "bugün" : shortDate(pick.dateKey)}
         {pick.kickoffTime ? <em className="mix-time">{pick.kickoffTime}</em> : null}
       </span>
-      <b className="mix-team is-home">{pick.home}</b>
+      <b className="mix-team is-home">
+        <span className="mix-team-name">{pick.home}</span>
+        {pick.homeLogo ? <img className="mix-crest" src={pick.homeLogo} alt="" loading="lazy" /> : null}
+      </b>
       <span className="mix-mid">
         <i className={`mix-score ${score ? "" : "is-empty"}`}>{score ?? "–"}</i>
         {inPlay ? <em className="mix-min">{live?.minute ?? 0}'</em> : null}
       </span>
-      <b className="mix-team is-away">{pick.away}</b>
+      <b className="mix-team is-away">
+        {pick.awayLogo ? <img className="mix-crest" src={pick.awayLogo} alt="" loading="lazy" /> : null}
+        <span className="mix-team-name">{pick.away}</span>
+      </b>
       <span className={`mix-badge ${badgeCls}`}>
         {voided ? "İptal" : pick.label}
         {hit ? " ✓" : miss ? " ✗" : ""}
       </span>
+      <span className="mix-league" title="Maçın oynandığı lig">{pick.league || "Lig bilgisi yok"}</span>
     </li>
   );
 }

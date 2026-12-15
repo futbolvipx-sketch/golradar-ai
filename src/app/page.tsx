@@ -43,7 +43,7 @@ export default async function HomePage() {
   );
   const initialLive = liveEntries.length > 0 ? await fetchLiveMap(liveEntries, 12) : {};
 
-  const mixed = getMixedBoard(15, feed.dateKey);
+  const mixed = getMixedBoard(15, feed.dateKey, feed.matches);
   const completedToday = today.filter((coupon) => coupon.status === "completed").length;
 
   return (

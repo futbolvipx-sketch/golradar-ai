@@ -139,6 +139,9 @@ export interface MixedPick {
   league: string;
   home: string;
   away: string;
+  /** ESPN takım armaları — eski kayıtlarda olmayabilir */
+  homeLogo?: string;
+  awayLogo?: string;
   kickoff: string;
   market: MixedMarket;
   label: string;
