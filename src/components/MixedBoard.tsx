@@ -170,7 +170,7 @@ export function MixedBoard({ board }: { board: Board }) {
           <span className="mix-chip is-dim">Günde 5 tahmin</span>
         </div>
         <p className="mix-note">
-          En güvenli maçlar maç toplamı 1.5/2.5 üst veya ev/deplasman takım golü 1.5 üst pazarlarından seçilir; KG Var seçilmez.
+          En güvenli maçlar maç toplamı 2.5 üst veya ev/deplasman takım golü 1.5 üst pazarlarından seçilir; maç toplamı 1.5 üst ve KG Var seçilmez.
           Maç başlayınca takım isimlerinin ortasındaki skor <b>10 saniyede bir</b> güncellenir;
           sağdaki tahmin etiketi tutunca yeşil, tutmayınca kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
         </p>

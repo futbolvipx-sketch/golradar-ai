@@ -15,9 +15,9 @@ import { isFriendlyLeague } from "./league-weight";
 
 /* ==========================================================================
    KARIŞIK TAHMİNLER
-   Her gün en fazla 5 maç seçilir; maç toplamı 1.5 üst, maç toplamı 2.5 üst,
+   Her gün en fazla 5 maç seçilir; yalnızca maç toplamı 2.5 üst,
    ev sahibi 1.5 üst veya deplasman 1.5 üst pazarlarından EN GÜVENLİ olanı yazılır.
-   KG Var yeni seçimlerde kullanılmaz; başlamış/geçmiş kayıtlar değiştirilmez.
+   Maç toplamı 1.5 üstü ve KG Var yeni seçimlerde kullanılmaz; başlamış/geçmiş kayıtlar değiştirilmez.
    Sonuçlar ESPN skorboard'undan otomatik işlenir: tuttu / tutmadı / iptal.
    Hiçbir oran uydurulmaz; isabet yüzdesi yalnız sonuçlanmış tahminlerden gelir.
    ========================================================================== */
@@ -116,13 +116,12 @@ function poissonAtLeast(mean: number, minGoals: number): number {
 /** Bir maç için pazarların model olasılıkları (Poisson, takım xG'lerinden) */
 export function mixedMarketProbabilities(
   match: AnalyzedMatch,
-): Record<Exclude<MixedMarket, "btts">, number> {
+): Record<Exclude<MixedMarket, "btts" | "over15">, number> {
   const homeGoals = Math.max(0.15, match.prediction.xgHome);
   const awayGoals = Math.max(0.15, match.prediction.xgAway);
   return {
-    // Maç toplamı: iki takımın toplam golü.
+    // Maç toplamı: iki takımın toplam golü. Yalnız 2.5 üst seçilir.
     over25: Math.min(0.97, Math.max(0.03, match.goalProb.over25)),
-    over15: Math.min(0.97, Math.max(0.03, match.goalProb.over15)),
     // Taraf golü: ilgili takımın en az 2 gol bulma olasılığı.
     home15: poissonAtLeast(homeGoals, 2),
     away15: poissonAtLeast(awayGoals, 2),
@@ -144,7 +143,7 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
     if (isFriendlyLeague(match.league)) continue;
     const probabilities = mixedMarketProbabilities(match);
     let best: { market: MixedMarket; probability: number } | null = null;
-    for (const market of Object.keys(probabilities) as Array<Exclude<MixedMarket, "btts">>) {
+    for (const market of Object.keys(probabilities) as Array<Exclude<MixedMarket, "btts" | "over15">>) {
       const probability = probabilities[market];
       if (!best || probability > best.probability) best = { market, probability };
     }
@@ -336,8 +335,8 @@ export function getMixedBoard(days = 15, todayKey?: string, matches: AnalyzedMat
   const matchById = new Map(matches.map((match) => [match.id, match]));
   const today = todayKey ?? istanbulKey(new Date());
 
-  // Bugünün henüz başlamamış tahminlerini güncel pazar havuzuna göre yeniden sırala:
-  // toplam 1.5/2.5 veya ev/dep 1.5. Başlayan ve sonuçlanmış tahminlere dokunulmaz.
+  // Bugünün henüz başlamamış tahminlerini yeni pazar havuzuna göre yeniden sırala:
+  // maç toplamı 2.5 üst veya ev/dep 1.5 üst. Başlayan/geçmiş tahminlere dokunulmaz.
   let migrated = false;
   const now = Date.now();
   for (const pick of data.picks) {
@@ -346,7 +345,7 @@ export function getMixedBoard(days = 15, todayKey?: string, matches: AnalyzedMat
     const match = matchById.get(pick.matchId);
     if (!match || match.state !== "pre" || !Number.isFinite(kickoffAt) || kickoffAt <= now) continue;
     const probabilities = mixedMarketProbabilities(match);
-    const options = Object.entries(probabilities) as Array<[Exclude<MixedMarket, "btts">, number]>;
+    const options = Object.entries(probabilities) as Array<[Exclude<MixedMarket, "btts" | "over15">, number]>;
     const [market, probability] = options.reduce((best, item) => (item[1] > best[1] ? item : best));
     pick.market = market;
     pick.label = MIXED_LABEL[market];
