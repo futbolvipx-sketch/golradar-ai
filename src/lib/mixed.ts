@@ -15,8 +15,9 @@ import { isFriendlyLeague } from "./league-weight";
 
 /* ==========================================================================
    KARIŞIK TAHMİNLER
-   Her gün 3 maç seçilir; her maç için skordan notlanabilen pazarlardan
-   (2.5 üst · KG var · ev 1.5 üst · dep 1.5 üst) EN GÜVENLİ olanı yazılır.
+   Her gün en fazla 5 maç seçilir; yalnızca skordan notlanabilen
+   (2.5 üst · ev 1.5 üst · dep 1.5 üst) pazarlarından EN GÜVENLİ olanı yazılır.
+   Karşılıklı gol (KG Var) yeni seçimlerde kullanılmaz; geçmiş kayıtlar korunur.
    Sonuçlar ESPN skorboard'undan otomatik işlenir: tuttu / tutmadı / iptal.
    Hiçbir oran uydurulmaz; isabet yüzdesi yalnız sonuçlanmış tahminlerden gelir.
    ========================================================================== */
@@ -113,15 +114,14 @@ function poissonAtLeast(mean: number, minGoals: number): number {
 }
 
 /** Bir maç için pazarların model olasılıkları (Poisson, takım xG'lerinden) */
-export function mixedMarketProbabilities(match: AnalyzedMatch): Record<MixedMarket, number> {
+export function mixedMarketProbabilities(
+  match: AnalyzedMatch,
+): Record<Exclude<MixedMarket, "btts">, number> {
   const homeGoals = Math.max(0.15, match.prediction.xgHome);
   const awayGoals = Math.max(0.15, match.prediction.xgAway);
-  const homeScores = poissonAtLeast(homeGoals, 1);
-  const awayScores = poissonAtLeast(awayGoals, 1);
   return {
     // Model zaten 2.5 üst olasılığını hesaplıyor; onu kullanıyoruz.
     over25: Math.min(0.97, Math.max(0.03, match.goalProb.over25)),
-    btts: Math.min(0.97, Math.max(0.03, homeScores * awayScores)),
     home15: poissonAtLeast(homeGoals, 2),
     away15: poissonAtLeast(awayGoals, 2),
   };
@@ -142,7 +142,7 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
     if (isFriendlyLeague(match.league)) continue;
     const probabilities = mixedMarketProbabilities(match);
     let best: { market: MixedMarket; probability: number } | null = null;
-    for (const market of Object.keys(probabilities) as MixedMarket[]) {
+    for (const market of Object.keys(probabilities) as Array<Exclude<MixedMarket, "btts">>) {
       const probability = probabilities[market];
       if (!best || probability > best.probability) best = { market, probability };
     }
