@@ -113,17 +113,19 @@ export interface NotificationItem {
 /* ---------------------- KARIŞIK TAHMİNLER (v21) ------------------------- */
 
 /** Karışık tahmin pazarları — hepsi sonuçtan (skordan) notlanabilir */
-export type MixedMarket = "over25" | "btts" | "home15" | "away15";
+export type MixedMarket = "over25" | "over15" | "btts" | "home15" | "away15";
 
 export const MIXED_LABEL: Record<MixedMarket, string> = {
   over25: "2.5 ÜST",
+  over15: "1.5 ÜST",
   btts: "KG VAR",
   home15: "EV 1.5 ÜST",
   away15: "DEP 1.5 ÜST",
 };
 
 export const MIXED_LONG: Record<MixedMarket, string> = {
-  over25: "2.5 üst gol",
+  over25: "maç toplamı 2.5 üst gol",
+  over15: "maç toplamı 1.5 üst gol",
   btts: "karşılıklı gol var",
   home15: "ev sahibi 1.5 üst gol",
   away15: "deplasman 1.5 üst gol",

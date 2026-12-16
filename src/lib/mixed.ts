@@ -15,9 +15,9 @@ import { isFriendlyLeague } from "./league-weight";
 
 /* ==========================================================================
    KARIŞIK TAHMİNLER
-   Her gün en fazla 5 maç seçilir; yalnızca skordan notlanabilen
-   (2.5 üst · ev 1.5 üst · dep 1.5 üst) pazarlarından EN GÜVENLİ olanı yazılır.
-   Karşılıklı gol (KG Var) yeni seçimlerde kullanılmaz; geçmiş kayıtlar korunur.
+   Her gün en fazla 5 maç seçilir; yalnızca maç toplamı 1.5 üst ve 2.5 üst
+   pazarlarından EN GÜVENLİ olanı yazılır. Takım toplamları ve KG Var yeni
+   seçimlerde kullanılmaz; başlamış/geçmiş kayıtlar değiştirilmez.
    Sonuçlar ESPN skorboard'undan otomatik işlenir: tuttu / tutmadı / iptal.
    Hiçbir oran uydurulmaz; isabet yüzdesi yalnız sonuçlanmış tahminlerden gelir.
    ========================================================================== */
@@ -116,14 +116,11 @@ function poissonAtLeast(mean: number, minGoals: number): number {
 /** Bir maç için pazarların model olasılıkları (Poisson, takım xG'lerinden) */
 export function mixedMarketProbabilities(
   match: AnalyzedMatch,
-): Record<Exclude<MixedMarket, "btts">, number> {
-  const homeGoals = Math.max(0.15, match.prediction.xgHome);
-  const awayGoals = Math.max(0.15, match.prediction.xgAway);
+): Record<"over25" | "over15", number> {
   return {
-    // Model zaten 2.5 üst olasılığını hesaplıyor; onu kullanıyoruz.
+    // İki market de tüm maçtaki toplam gollere göredir; ev/deplasman toplamı değildir.
     over25: Math.min(0.97, Math.max(0.03, match.goalProb.over25)),
-    home15: poissonAtLeast(homeGoals, 2),
-    away15: poissonAtLeast(awayGoals, 2),
+    over15: Math.min(0.97, Math.max(0.03, match.goalProb.over15)),
   };
 }
 
@@ -142,7 +139,7 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
     if (isFriendlyLeague(match.league)) continue;
     const probabilities = mixedMarketProbabilities(match);
     let best: { market: MixedMarket; probability: number } | null = null;
-    for (const market of Object.keys(probabilities) as Array<Exclude<MixedMarket, "btts">>) {
+    for (const market of Object.keys(probabilities) as Array<"over25" | "over15">) {
       const probability = probabilities[market];
       if (!best || probability > best.probability) best = { market, probability };
     }
@@ -218,6 +215,8 @@ function gradeAgainst(market: MixedMarket, score: { home: number; away: number }
   switch (market) {
     case "over25":
       return score.home + score.away > 2.5 ? "hit" : "miss";
+    case "over15":
+      return score.home + score.away > 1.5 ? "hit" : "miss";
     case "btts":
       return score.home > 0 && score.away > 0 ? "hit" : "miss";
     case "home15":
@@ -331,6 +330,37 @@ export function getMixedBoard(days = 15, todayKey?: string, matches: AnalyzedMat
   const data = readStore();
   const matchById = new Map(matches.map((match) => [match.id, match]));
   const today = todayKey ?? istanbulKey(new Date());
+
+  // Bu istekten önce yayımlanmış ama henüz başlamamış takım-toplamı/KG seçimlerini,
+  // aynı maç için en güvenli maç-toplamı 1.5/2.5 pazarına çevir. Başlayan ve
+  // sonuçlanmış tahminlere dokunulmaz; böylece sonuç geçmişi değiştirilmez.
+  let migrated = false;
+  const now = Date.now();
+  for (const pick of data.picks) {
+    if (
+      pick.dateKey !== today ||
+      pick.outcome !== "pending" ||
+      pick.state !== "pre" ||
+      !["btts", "home15", "away15"].includes(pick.market)
+    ) continue;
+    const kickoffAt = Date.parse(pick.kickoff);
+    const match = matchById.get(pick.matchId);
+    if (!match || match.state !== "pre" || !Number.isFinite(kickoffAt) || kickoffAt <= now) continue;
+    const probabilities = mixedMarketProbabilities(match);
+    const options = Object.entries(probabilities) as Array<["over25" | "over15", number]>;
+    const [market, probability] = options.reduce((best, item) => (item[1] > best[1] ? item : best));
+    pick.market = market;
+    pick.label = MIXED_LABEL[market];
+    pick.probability = Math.round(probability * 1000) / 1000;
+    pick.confidence = Math.round(
+      Math.min(96, probability * 100 * 0.75 + match.prediction.confidence * 0.25),
+    );
+    migrated = true;
+  }
+  if (migrated) {
+    saveStore();
+    void persistMixedPicks(data.picks).catch(() => undefined);
+  }
   const sorted = data.picks.filter((pick) => Boolean(pick?.dateKey)).sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
     return (a.kickoff ?? "") < (b.kickoff ?? "") ? -1 : 1;
