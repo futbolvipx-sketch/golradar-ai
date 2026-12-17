@@ -4205,3 +4205,56 @@ body {
   background: #f0f8f3;
   border-color: rgba(17, 105, 63, 0.15);
 }
+
+/* Karışık tahminlerde canlı maç istatistikleri */
+.mix-live-stats {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+  margin-top: 2px;
+  padding: 9px 10px;
+  border: 1px solid rgba(17, 105, 63, 0.16);
+  border-radius: 12px;
+  background: #f0f8f3;
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+.mix-live-stats > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+}
+.mix-live-stats > span b {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mix-live-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid rgba(17, 105, 63, 0.14);
+}
+.mix-live-head b {
+  color: var(--green);
+  font-size: 0.61rem;
+  letter-spacing: 0.06em;
+}
+.mix-live-head span {
+  color: var(--muted);
+  font-size: 0.56rem;
+  white-space: nowrap;
+}
+[data-theme="dark"] .mix-live-stats {
+  background: var(--green-soft);
+  border-color: var(--line);
+}
+@media (max-width: 360px) {
+  .mix-live-stats { gap: 5px 7px; padding: 8px; font-size: 0.61rem; }
+}

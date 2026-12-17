@@ -21,6 +21,14 @@ function shortDate(dateKey: string): string {
   return `${dateKey.slice(6, 8)}.${dateKey.slice(4, 6)}`;
 }
 
+function statNum(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : String(value);
+}
+
+function statPct(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${value}%`;
+}
+
 interface RowProps {
   pick: MixedPick;
   live?: LiveStatsPayload;
@@ -79,6 +87,20 @@ function Row({ pick, live }: RowProps) {
         {hit ? " ✓" : miss ? " ✗" : ""}
       </span>
       <span className="mix-league" title="Maçın oynandığı lig">{pick.league || "Lig bilgisi yok"}</span>
+      {inPlay ? (
+        <div className="mix-live-stats" aria-label={`${pick.home} - ${pick.away} canlı maç istatistikleri`}>
+          <div className="mix-live-head">
+            <b>CANLI MAÇ İSTATİSTİKLERİ</b>
+            <span>Ev sahibi · Deplasman</span>
+          </div>
+          <span>Şut <b>{statNum(live?.home.shots)} - {statNum(live?.away.shots)}</b></span>
+          <span>İsabetli şut <b>{statNum(live?.home.shotsOnTarget)} - {statNum(live?.away.shotsOnTarget)}</b></span>
+          <span>Korner <b>{statNum(live?.home.corners)} - {statNum(live?.away.corners)}</b></span>
+          <span>Topla oynama <b>{statPct(live?.home.possession)} - {statPct(live?.away.possession)}</b></span>
+          <span>Maç golleri <b>{statNum(live?.goals)} · İY {statNum(live?.firstHalfGoals)}</b></span>
+          <span>Durum <b>{live?.statusDetail || (live?.minute ? `${live.minute}'` : "Canlı")}</b></span>
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -177,7 +199,7 @@ export function MixedBoard({ board }: { board: Board }) {
         </div>
         <p className="mix-note">
           En güvenli maçlar maç toplamı 2.5 üst veya ev/deplasman takım golü 1.5 üst pazarlarından seçilir; maç toplamı 1.5 üst ve KG Var seçilmez.
-          Maç başlayınca takım isimlerinin ortasındaki skor <b>10 saniyede bir</b> güncellenir;
+          Maç başlayınca skor ve şut, isabetli şut, korner ile topla oynama istatistikleri <b>10 saniyede bir</b> güncellenir;
           sağdaki tahmin etiketi tutunca yeşil, tutmayınca kırmızı olur. Yüzdeler yalnız <b>sonuçlanmış</b> tahminlerden gelir; garanti değildir.
         </p>
       </section>
