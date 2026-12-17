@@ -53,6 +53,10 @@ function num(value: number | null | undefined): string {
   return value === null || value === undefined ? "—" : String(value);
 }
 
+function percent(value: number | null | undefined): string {
+  return value === null || value === undefined ? "—" : `${value}%`;
+}
+
 function OutcomeTag({ selection }: { selection: CouponSelection }) {
   const text =
     selection.outcome === "hit"
@@ -115,14 +119,16 @@ export function CouponBoard({
     }
   }, [liveKeys]);
 
+  const startedAny = coupon?.selections.some((selection) => {
+    const key = `${selection.leagueSlug}:${selection.matchId}`;
+    return selection.state !== "pre" || (live[key]?.state ?? "pre") !== "pre";
+  }) ?? false;
+
   useEffect(() => {
     void refresh();
-    const started = coupon?.selections.some((selection) => selection.state !== "pre") ?? false;
-    const timer = window.setInterval(refresh, started ? 10_000 : 120_000);
+    const timer = window.setInterval(refresh, startedAny ? 10_000 : 120_000);
     return () => window.clearInterval(timer);
-  }, [coupon?.id, refresh, coupon]);
-
-  const startedAny = coupon?.selections.some((selection) => selection.state !== "pre") ?? false;
+  }, [coupon?.id, refresh, coupon, startedAny]);
 
   return (
     <div className="cboard">
@@ -283,23 +289,27 @@ function CouponCard({
 
               {state !== "pre" && stats ? (
                 <div className="live-grid">
+                  <div className="live-grid-head">
+                    <b>CANLI MAÇ İSTATİSTİKLERİ</b>
+                    <span>Ev sahibi · Deplasman</span>
+                  </div>
                   <span>
                     Şut <b>{num(stats.home.shots)}</b> - <b>{num(stats.away.shots)}</b>
                   </span>
                   <span>
-                    İsabetli <b>{num(stats.home.shotsOnTarget)}</b> - <b>{num(stats.away.shotsOnTarget)}</b>
+                    İsabetli şut <b>{num(stats.home.shotsOnTarget)}</b> - <b>{num(stats.away.shotsOnTarget)}</b>
                   </span>
                   <span>
                     Korner <b>{num(stats.home.corners)}</b> - <b>{num(stats.away.corners)}</b>
                   </span>
                   <span>
-                    Topla oynama <b>{num(stats.home.possession)}</b> - <b>{num(stats.away.possession)}</b>
+                    Topla oynama <b>{percent(stats.home.possession)}</b> - <b>{percent(stats.away.possession)}</b>
                   </span>
                   <span>
-                    Gol <b>{stats.goals}</b> · İY gol <b>{stats.firstHalfGoals}</b>
+                    Maç golleri <b>{stats.goals}</b> · İY <b>{stats.firstHalfGoals}</b>
                   </span>
                   <span>
-                    Durum <b>{liveNow ? `${minute ?? 0}'` : stats.statusDetail || "—"}</b>
+                    Maç durumu <b>{liveNow ? `${minute ?? 0}'` : stats.statusDetail || "—"}</b>
                   </span>
                 </div>
               ) : null}

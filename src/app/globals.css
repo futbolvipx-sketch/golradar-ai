@@ -4180,3 +4180,28 @@ body {
   .theme-opt span { display: none; }
   .theme-opt { padding: 6px 7px; }
 }
+
+.live-grid-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.live-grid-head b {
+  color: var(--green);
+  font-size: 0.62rem;
+  letter-spacing: 0.07em;
+}
+.live-grid-head span {
+  font-size: 0.57rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+[data-theme="light"] .live-grid {
+  background: #f0f8f3;
+  border-color: rgba(17, 105, 63, 0.15);
+}
