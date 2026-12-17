@@ -11,11 +11,11 @@ function apply(theme: Theme): void {
   root.dataset.theme = theme;
   root.style.colorScheme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "light" ? "#fbf6ea" : "#12100f");
+  if (meta) meta.setAttribute("content", theme === "light" ? "#f1f7f2" : "#12100f");
 }
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("dark");
+  const [theme, setTheme] = useState<Theme>("light");
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
@@ -29,7 +29,7 @@ export function ThemeToggle() {
     } catch {
       stored = null;
     }
-    const initial: Theme = stored === "light" ? "light" : "dark";
+    const initial: Theme = stored === "dark" ? "dark" : "light";
     setTheme(initial);
     apply(initial);
     setReady(true);
@@ -50,6 +50,8 @@ export function ThemeToggle() {
       <button
         type="button"
         className={`theme-opt ${theme === "light" ? "is-active" : ""}`}
+        aria-label="Gündüz modu"
+        title="Gündüz modu"
         aria-pressed={theme === "light"}
         onClick={() => pick("light")}
       >
@@ -64,6 +66,8 @@ export function ThemeToggle() {
       <button
         type="button"
         className={`theme-opt ${theme === "dark" ? "is-active" : ""}`}
+        aria-label="Gece modu"
+        title="Gece modu"
         aria-pressed={theme === "dark"}
         onClick={() => pick("dark")}
       >

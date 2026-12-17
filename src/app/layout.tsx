@@ -38,12 +38,12 @@ export const viewport: Viewport = {
 
 const BOOT_SCRIPT = `
 try {
-  document.documentElement.dataset.theme = "light";
-  document.documentElement.style.colorScheme = "light";
-  localStorage.setItem("polattips-theme", "light");
-  localStorage.removeItem("golradar-theme");
+  var saved = localStorage.getItem("polattips-theme");
+  var theme = saved === "dark" ? "dark" : "light";
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", "#f1f7f2");
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#12100f" : "#f1f7f2");
   Object.keys(localStorage).forEach(function (k) {
     if (k.indexOf("golradar-follow") === 0 || k.indexOf("polattips-follow") === 0) localStorage.removeItem(k);
   });
