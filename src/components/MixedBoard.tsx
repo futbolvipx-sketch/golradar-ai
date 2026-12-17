@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { MixedBoard as Board, MixedPick } from "@/lib/coupon-types";
+import { MIXED_LABEL, type MixedBoard as Board, type MixedPick } from "@/lib/coupon-types";
 import type { LiveStatsPayload } from "@/lib/live";
 
 const MONTHS_TR = [
@@ -37,6 +37,7 @@ function Row({ pick, live }: RowProps) {
       ? `${live.homeScore}-${live.awayScore}`
       : null;
   const score = pick.actual ?? liveScore;
+  const marketLabel = MIXED_LABEL[pick.market] ?? pick.label;
   const inPlay = live?.state === "in" || pick.state === "in";
 
   // Global .is-hit/.is-miss/.is-void sınıflarıyla çakışmasın diye ayrı adlar.
@@ -68,8 +69,13 @@ function Row({ pick, live }: RowProps) {
         {pick.awayLogo ? <img className="mix-crest" src={pick.awayLogo} alt="" loading="lazy" /> : null}
         <span className="mix-team-name">{pick.away}</span>
       </b>
-      <span className={`mix-badge ${badgeCls}`}>
-        {voided ? "İptal" : pick.label}
+      <span
+        className={`mix-badge ${badgeCls}`}
+        aria-label={`Tahmin: ${voided ? "İptal" : marketLabel}`}
+        title={`Tahmin: ${voided ? "İptal" : marketLabel}`}
+      >
+        <small>Tahmin</small>
+        <b>{voided ? "İptal" : marketLabel}</b>
         {hit ? " ✓" : miss ? " ✗" : ""}
       </span>
       <span className="mix-league" title="Maçın oynandığı lig">{pick.league || "Lig bilgisi yok"}</span>

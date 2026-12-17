@@ -116,11 +116,11 @@ export interface NotificationItem {
 export type MixedMarket = "over25" | "over15" | "btts" | "home15" | "away15";
 
 export const MIXED_LABEL: Record<MixedMarket, string> = {
-  over25: "2.5 ÜST",
-  over15: "1.5 ÜST",
+  over25: "MAÇ TOPLAMI 2.5 ÜST",
+  over15: "MAÇ TOPLAMI 1.5 ÜST",
   btts: "KG VAR",
-  home15: "EV 1.5 ÜST",
-  away15: "DEP 1.5 ÜST",
+  home15: "EV SAHİBİ 1.5 ÜST",
+  away15: "DEPLASMAN 1.5 ÜST",
 };
 
 export const MIXED_LONG: Record<MixedMarket, string> = {

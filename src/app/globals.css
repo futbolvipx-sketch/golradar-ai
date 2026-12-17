@@ -4101,3 +4101,67 @@ body {
 @media (max-width: 400px) {
   [data-theme="light"] .msw-bar.is-dense { gap: 7px; }
 }
+
+/* Karışık kupon — tahmini takım satırından ayırıp tam, okunaklı etiketle göster */
+.mix-row {
+  grid-template-columns: 42px minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 7px 8px;
+}
+.mix-badge {
+  grid-column: 1 / -1;
+  justify-self: center;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  line-height: 1.25;
+}
+.mix-badge small {
+  flex: 0 0 auto;
+  font-size: 0.52rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.72;
+}
+.mix-badge b {
+  font-size: inherit;
+  font-weight: 850;
+  white-space: normal;
+}
+[data-theme="light"] .mix-badge.mix-badge-wait {
+  color: #07552e;
+  background: #e5f5eb;
+  border-color: #a9d9b9;
+}
+[data-theme="light"] .mix-badge.mix-badge-live {
+  color: #075d68;
+  background: #e4f5f7;
+  border-color: #9bd6dc;
+}
+[data-theme="light"] .mix-badge.mix-badge-hit {
+  color: #07552e;
+  background: #d8f3e2;
+  border-color: #81c89a;
+}
+[data-theme="light"] .mix-badge.mix-badge-miss {
+  color: #8c2727;
+  background: #fff0ee;
+  border-color: #e5aaa4;
+}
+@media (max-width: 400px) {
+  .mix-row {
+    grid-template-columns: 40px minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px 6px;
+  }
+  .mix-badge {
+    font-size: 0.7rem;
+    padding: 5px 10px;
+  }
+}
