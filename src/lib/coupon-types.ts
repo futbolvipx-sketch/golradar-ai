@@ -1,33 +1,33 @@
 /* Kupon tipleri ve etiketleri — istemci (tarayıcı) tarafında da kullanılabilir.
    Burada node modülü import edilmez. */
 
-export type SelectionType = "over25" | "corner85" | "ht05";
+export type SelectionType = "over25" | "corner75" | "ht05";
 
-export const SELECTION_TYPES: SelectionType[] = ["over25", "corner85", "ht05"];
+export const SELECTION_TYPES: SelectionType[] = ["over25", "corner75", "ht05"];
 
 export const SELECTION_LABEL: Record<SelectionType, string> = {
   over25: "2.5 Üst Gol",
-  corner85: "8.5 Üst Korner",
+  corner75: "7.5 Üst Korner",
   ht05: "İY 0.5 Üst Gol",
 };
 
 export const SELECTION_SHORT: Record<SelectionType, string> = {
   over25: "2.5 Üst Gol",
-  corner85: "Korner 8.5 Üst",
+  corner75: "Korner 7.5 Üst",
   ht05: "İY 0.5 Üst",
 };
 
 /**
  * Kuponlar karışık değildir: her dönem için ayrı "Gol Kuponu" (yalnız 2.5 üst gol)
- * ve "Korner Kuponu" (yalnız 8.5 üst korner) hazırlanır.
+ * ve "Korner Kuponu" (yalnız 7.5 üst korner) hazırlanır.
  */
 export type CouponKind = "goal" | "corner" | "ht05";
 
 /** Her türden TEK kupon: gol, korner ve İY 0.5. Başka kupon üretilmez. */
 export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05"];
 
-/** Kupon başına maç sayısı — "banko" ürünü (0.70² ≈ %49, 0.70³ ≈ %34) */
-export const COUPON_SIZE = 2;
+/** Her tür kuponda üç ayrı maç; model olasılığı kombinasyon olasılığı değildir. */
+export const COUPON_SIZE = 3;
 
 export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
   goal: "Gol Kuponu",
@@ -37,13 +37,13 @@ export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
 
 export const COUPON_KIND_SHORT: Record<CouponKind, string> = {
   goal: "2.5 ÜST GOL",
-  corner: "8.5 ÜST KORNER",
+  corner: "7.5 ÜST KORNER",
   ht05: "İY 0.5 ÜST",
 };
 
 export const COUPON_KIND_SELECTION: Record<CouponKind, SelectionType> = {
   goal: "over25",
-  corner: "corner85",
+  corner: "corner75",
   ht05: "ht05",
 };
 

@@ -83,6 +83,11 @@ async function bootstrap(sql: Sql): Promise<void> {
   await step("gr_predictions tarih indeksi", () => sql`create index if not exists gr_predictions_date_idx on gr_predictions (date_key)`);
   await step("gr_predictions sonuç indeksi", () => sql`create index if not exists gr_predictions_outcome_idx on gr_predictions (outcome)`);
 
+  await step("gr_app_migrations tablosu", () => sql`create table if not exists gr_app_migrations (
+    migration_key text primary key,
+    applied_at timestamptz not null default now()
+  )`);
+
   // Karışık tahminler (günlük 3 maç, skordan notlanır)
   await step("gr_mixed_picks tablosu", () => sql`create table if not exists gr_mixed_picks (
     id text primary key,
@@ -171,6 +176,30 @@ export async function getDb(): Promise<Sql | null> {
 export async function dbStatus(): Promise<DbStatus> {
   const sql = await getDb();
   return { configured: dbConfigured(), connected: Boolean(sql), error: lastError };
+}
+
+/** Verilen anahtarla bir kere çalışacak, işlem güvenli takip sıfırlaması. */
+export async function resetTrackingOnce(migrationKey: string): Promise<boolean | null> {
+  const sql = await getDb();
+  if (!sql) return null;
+  try {
+    return await sql.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(hashtext(${migrationKey}))`;
+      const existing = await tx<{ migration_key: string }[]>`
+        select migration_key from gr_app_migrations where migration_key = ${migrationKey} limit 1
+      `;
+      if (existing.length > 0) return false;
+      await tx`delete from gr_predictions`;
+      await tx`delete from gr_mixed_picks`;
+      await tx`delete from gr_coupons`;
+      await tx`insert into gr_app_migrations (migration_key) values (${migrationKey})`;
+      return true;
+    });
+  } catch (error) {
+    lastError = error instanceof Error ? error.message : String(error);
+    console.warn(`[db] takip sıfırlaması uygulanamadı: ${lastError}`);
+    return null;
+  }
 }
 
 /* ------------------------------- kuponlar -------------------------------- */

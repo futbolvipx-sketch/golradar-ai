@@ -213,7 +213,7 @@ function CouponCard({
           <b>{COUPON_KIND_LABEL[coupon.kind]}</b>
           <em>
             {coupon.selections.length === COUPON_SIZE
-              ? `${COUPON_SIZE} maçlık banko`
+              ? `${COUPON_SIZE} maçlık kupon`
               : `${coupon.selections.length} maç`}{" "}
             · tek kupon
           </em>
@@ -222,7 +222,7 @@ function CouponCard({
       </header>
 
       <div className="cp-stats">
-        <span>{coupon.kind === "corner" ? "8.5 üst korner" : coupon.kind === "goal" ? "2.5 üst gol" : "İY 0.5 üst gol"}</span>
+        <span>{coupon.kind === "corner" ? "7.5 üst korner" : coupon.kind === "goal" ? "2.5 üst gol" : "İY 0.5 üst gol"}</span>
         <span>Kupon olasılığı %{Math.round(coupon.probability * 100)}</span>
         {settled > 0 ? <span>{settled} maç sonuçlandı</span> : null}
         {startedAny && updatedAt ? <span>canlı · {updatedAt}</span> : null}

@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "PolatTips — günün kuponları",
     short_name: "PolatTips",
     description:
-      "Günün 3 kuponu: 2.5 üst gol, 8.5 üst korner ve İY 0.5 üst gol. Gerçek ESPN verisi, canlı istatistik ve otomatik sonuç takibi.",
+      "Her biri üç maçlık 2.5 üst gol, 7.5 üst korner, İY 0.5 üst ve karışık kuponlar. ESPN dünya skor tahtası, gerçek istatistikler ve otomatik sonuç takibi.",
     start_url: "/",
     scope: "/",
     display: "standalone",

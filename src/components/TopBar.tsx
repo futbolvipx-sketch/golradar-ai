@@ -1,5 +1,4 @@
 import { AlertBell } from "./AlertBell";
-import { ThemeToggle } from "./ThemeToggle";
 
 interface TopBarProps {
   /** Bugünün maç önü (başlamamış) maç sayısı */
@@ -23,13 +22,12 @@ export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
           <span className="brand-title">POLATTIPS</span>
           <span className="brand-sub">
             <i className="live-dot" aria-hidden="true" />
-            {subtitle ?? "Günün 2 kuponu"}
+            {subtitle ?? "Günün 3 kuponu"}
           </span>
         </span>
       </div>
 
       <div className="topbar-actions">
-        <ThemeToggle />
         <AlertBell />
         <span className="icon-btn" aria-label={`Bugün ${preCount} maç önü maç`}>
           <span className="live-pill">{preCount}</span>

@@ -3,7 +3,6 @@ import Link from "next/link";
 import { AlertBell } from "@/components/AlertBell";
 import { CouponBoard } from "@/components/CouponBoard";
 import { KeepWarm } from "@/components/KeepWarm";
-import { ThemeToggle } from "@/components/ThemeToggle";
 import { COUPON_KINDS, getCouponBoards, type Coupon, type CouponKind } from "@/lib/coupons";
 import { getMixedBoard } from "@/lib/mixed";
 import { getTodayFeed } from "@/lib/feed";
@@ -67,7 +66,6 @@ export default async function HomePage() {
           </span>
         </div>
         <div className="topbar-actions">
-          <ThemeToggle />
           <AlertBell />
         </div>
       </header>

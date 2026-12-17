@@ -14,12 +14,13 @@ import {
   loadCoupons,
   logPredictions,
   persistCoupons,
+  resetTrackingOnce,
   syncPredictionResults,
 } from "./db";
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
 import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import { pushConfigured, sendPushToAll } from "./push";
-import { hydrateMixedFromDb, runMixedTick } from "./mixed";
+import { hydrateMixedFromDb, resetMixedStore, runMixedTick } from "./mixed";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
 import { cornerTeamEstimate, firstHalfTeamEstimate, getTeamSplits, type TeamSplits } from "./team-splits";
 import type { AnalyzedMatch } from "./types";
@@ -107,6 +108,8 @@ interface Store {
 
 const DATA_DIR = join(process.cwd(), ".data");
 const STORE_FILE = join(DATA_DIR, "coupons.json");
+const TRACKING_RESET_MARKER = join(DATA_DIR, "tracking-reset-v1.done");
+const TRACKING_RESET_KEY = "coupon-rebuild-2026-12-v1";
 const KEEP_DAYS = 45;
 
 let store: Store | null = null;
@@ -144,6 +147,24 @@ function saveStore(): void {
 }
 
 let hydrated = false;
+
+/** Kullanıcının istediği ilk sürüm geçişinde geçmişi bir kere sıfırlar. */
+async function applyTrackingReset(): Promise<void> {
+  const dbReset = await resetTrackingOnce(TRACKING_RESET_KEY);
+  const localMarkerExists = existsSync(TRACKING_RESET_MARKER);
+  if (dbReset === true || !localMarkerExists) {
+    store = { version: 3, days: {}, notifications: [] };
+    saveStore();
+    resetMixedStore();
+    try {
+      if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+      writeFileSync(TRACKING_RESET_MARKER, `${TRACKING_RESET_KEY}\n`, "utf8");
+    } catch {
+      /* DB migration marker remains authoritative when PostgreSQL is online. */
+    }
+    hydrated = false;
+  }
+}
 
 /**
  * Dosya deposu boşsa (Render yeniden başladı / disk silindi) kuponları
@@ -231,13 +252,12 @@ interface Candidate {
   edge: number | null;
 }
 
-const MODEL_VERSION = "poisson-radar-3.1+banko";
+const MODEL_VERSION = "poisson-radar-3.2+three-match";
 
 // Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
 const VALUE_EDGE_PREFERENCE = 0.05;
 
-// Kupon boyu "banko" ürününden gelir (coupon-types.ts → COUPON_SIZE = 2):
-// 0.70³ ≈ %34 · 0.70² ≈ %49. İstemci de aynı sabiti kullanır.
+// Günün her kuponunda üç farklı maç olmalı; istemciyle ortak COUPON_SIZE kullanılır.
 
 /** Model + piyasa karşılaştırmalı sıralama puanı (değer öne çıkar). */
 function rankScore(candidate: Candidate): number {
@@ -290,7 +310,7 @@ interface RecentLike {
 
 const EMPTY_RECENT: RecentLike = { played: 0, goalsFor: 0, goalsAgainst: 0, over25: 0, scores: [] };
 
-/** Bir maç için tür bazlı adaylar (2.5 üst gol ve 8.5 üst korner) */
+/** Bir maç için tür bazlı adaylar (2.5 üst gol ve 7.5 üst korner) */
 function firstHalfProbability(match: AnalyzedMatch, calibration: FirstHalfCalibration): number {
   const lambda = Math.max(0.12, (match.firstHalf.lambda / 0.46) * calibration.share);
   const model = Math.min(0.97, Math.max(0.05, 1 - Math.exp(-lambda)));
@@ -372,7 +392,7 @@ function candidatesFor(
     }${edgeNote(over25Prob, over25Market)}.`,
   });
 
-  // 2) 8.5 üst korner — gerçek sezon korner verisi + şut hacmi
+  // 2) 7.5 üst korner — gerçek sezon korner verisi + şut hacmi
   const statsHome = homeStats ?? match.teamStats?.home ?? null;
   const statsAway = awayStats ?? match.teamStats?.away ?? null;
   const cornerModel = expectedCorners(match, statsHome, statsAway);
@@ -399,15 +419,15 @@ function candidatesFor(
           (cornerModel.expected * (1 - venueWeight) + venueCorners!.expected * venueWeight) * 2,
         ) / 2
       : cornerModel.expected;
-  const cornerProb = poissonOver(cornerExpected, 8.5);
+  const cornerProb = poissonOver(cornerExpected, 7.5);
   candidates.push({
-    type: "corner85",
+    type: "corner75",
     probability: cornerProb,
     marketProbability: null,
     edge: null,
     confidence: Math.round(Math.min(95, cornerProb * 100 * 0.7 + match.cornerScore * 0.3)),
     quality: 100 - Math.abs(cornerProb - 0.8) * 200 + cornerProb * 10 + (cornerModel.usedRealData ? 6 : 0),
-    analysis: `Korner modeli 8.5 üst için %${Math.round(cornerProb * 100)} veriyor. ${cornerDetail}${
+    analysis: `Korner modeli 7.5 üst için %${Math.round(cornerProb * 100)} veriyor. ${cornerDetail}${
       venueCorners && venueWeight > 0
         ? `; ${venueCorners.note}; ağırlık %${Math.round(venueWeight * 100)}`
         : ""
@@ -449,7 +469,7 @@ function candidatesFor(
 
 /**
  * Riskli (risk: Yüksek) maç kupona ALINMAZ. Alt sınır "Orta" risk eşiğidir:
- * 2.5 üst ve 8.5 korner %60, İY 0.5 üst %70. Bu eşiğin altında kalan maç yok sayılır.
+ * 2.5 üst ve 7.5 korner %60, İY 0.5 üst %70. Bu eşiğin altında kalan maç yok sayılır.
  */
 function selectionThreshold(type: SelectionType): number {
   return type === "ht05" ? 0.7 : 0.6;
@@ -508,8 +528,8 @@ async function buildCoupon(
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
       ? match.goalProb.over25
-      : type === "corner85"
-        ? (match.cornerLines.find((line) => line.line === 8.5)?.probability ?? 0)
+      : type === "corner75"
+        ? (match.cornerLines.find((line) => line.line === 7.5)?.probability ?? 0)
         : firstHalfProbability(match, calibration);
 
   // Ucuz ön eleme: ilgili bahis türünde model olasılığı en yüksek 12 maç
@@ -519,7 +539,7 @@ async function buildCoupon(
   const prefiltered = [...dayMatches].sort((a, b) => weightedMetric(b) - weightedMetric(a)).slice(0, 12);
 
   // Korner ve İY 0.5 için takımın son maçlarından gerçek ev/deplasman verisi çekilir.
-  const needsSplits = type === "corner85" || type === "ht05";
+  const needsSplits = type === "corner75" || type === "ht05";
 
   const evaluated: { match: AnalyzedMatch; candidate: Candidate }[] = [];
   for (let i = 0; i < prefiltered.length; i += 4) {
@@ -631,8 +651,8 @@ async function buildCoupon(
 }
 
 /**
- * Günün üç kuponunu üretir: 2.5 üst gol, 8.5 üst korner, İY 0.5 üst gol
- * (her biri COUPON_SIZE = 2 maçlık banko).
+ * Günün üç kuponunu üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol
+ * (her biri COUPON_SIZE = 3 farklı maçtan oluşur).
  * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
 async function ensureDayCoupons(
@@ -784,7 +804,7 @@ async function gradeSelection(
     return { changed: true };
   }
   const totalCorners = homeCorners + awayCorners;
-  selection.outcome = totalCorners > 8.5 ? "hit" : "miss";
+  selection.outcome = totalCorners > 7.5 ? "hit" : "miss";
   selection.actual = `${totalCorners} korner`;
   return { changed: true };
 }
@@ -843,6 +863,7 @@ export interface TickResult {
 export function runCouponTick(force = false): Promise<TickResult> {
   if (running) return running;
   running = (async (): Promise<TickResult> => {
+    await applyTrackingReset();
     const feed = await getTodayFeed();
     const dateKey = feed.dateKey;
     // Disk sıfırlanmışsa geçmişi veritabanından geri yükle
@@ -887,7 +908,7 @@ export function runCouponTick(force = false): Promise<TickResult> {
     const captureClosing = (coupon: Coupon, selection: CouponSelection): void => {
       if (selection.closeProbability !== null && selection.closeProbability !== undefined) return;
       if (selection.outcome !== "pending" || selection.state !== "pre") return;
-      if (selection.type === "corner85") return; // korner hattı için oran yayınlanmıyor
+      if (selection.type === "corner75") return; // korner hattı için oran yayınlanmıyor
       const minutesToKickoff = (new Date(selection.kickoff).getTime() - Date.now()) / 60_000;
       if (minutesToKickoff > 45 || minutesToKickoff < -5) return;
       const odds = oddsById.get(selection.matchId);

@@ -6,16 +6,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "PolatTips — 3 saatlik kuponlar · 2.5 üst gol, 8.5 üst korner ve İY 0.5 üst gol",
+    default: "PolatTips — günün 3 maçlık kuponları · 2.5 üst gol, 7.5 üst korner ve İY 0.5 üst gol",
     template: "%s · PolatTips",
   },
   description:
-    "PolatTips: günün maçları ESPN verisiyle analiz edilir; 3 saatlik dönemler için ayrı gol ve korner kuponları. 2.5 üst gol, 8.5 üst korner ve ilk yarı 0.5 üst gol.",
+    "PolatTips: ESPN dünya skor tahtasındaki maçlar gerçek takım formu, gol/korner istatistikleri ve piyasa verileriyle değerlendirilir. Günlük üç maçlık 2.5 üst gol, 7.5 üst korner ve İY 0.5 üst kuponları.",
   applicationName: "PolatTips",
   keywords: ["futbol tahmin", "kupon", "2.5 üst", "korner üst", "ilk yarı gol", "PolatTips"],
   openGraph: {
     title: "PolatTips",
-    description: "3 saatlik dönem kuponları: ayrı gol (2.5 üst) ve korner (8.5 üst) kuponları.",
+    description: "Günün üç maçlık ayrı gol, korner ve ilk yarı kuponları; gerçek maç verisi ve olasılık analizi.",
     type: "website",
   },
   icons: {
@@ -30,31 +30,29 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#12100f",
+  themeColor: "#f1f7f2",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
 };
 
 const BOOT_SCRIPT = `
-try{
-  var t = localStorage.getItem("polattips-theme");
-  if (t === null) { t = localStorage.getItem("golradar-theme"); if (t !== null) localStorage.setItem("polattips-theme", t); }
-  var theme = t === "light" ? "light" : "dark";
-  document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
+try {
+  document.documentElement.dataset.theme = "light";
+  document.documentElement.style.colorScheme = "light";
+  localStorage.setItem("polattips-theme", "light");
+  localStorage.removeItem("golradar-theme");
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "light" ? "#fbf6ea" : "#12100f");
-  // Takip listesi kaldırıldı: eski cihazlarda kalan kayıtlar silinir
+  if (meta) meta.setAttribute("content", "#f1f7f2");
   Object.keys(localStorage).forEach(function (k) {
     if (k.indexOf("golradar-follow") === 0 || k.indexOf("polattips-follow") === 0) localStorage.removeItem(k);
   });
-}catch(e){}
+} catch (e) {}
 `;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="tr" data-theme="dark" suppressHydrationWarning>
+    <html lang="tr" data-theme="light" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
       </head>

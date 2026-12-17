@@ -25,7 +25,7 @@ import { isFriendlyLeague } from "./league-weight";
 const DATA_DIR = join(process.cwd(), ".data");
 const FILE = join(DATA_DIR, "mixed.json");
 /** Günlük karışık tahmin sayısı */
-export const MIXED_PER_DAY = 5;
+export const MIXED_PER_DAY = 3;
 /** Bir tahminin yazılabilmesi için gereken en düşük model olasılığı */
 const MIN_PROBABILITY = 0.6;
 const MAX_STORE_DAYS = 60;
@@ -85,6 +85,17 @@ function readStore(): FileStore {
   }
   cache = { version: 1, picks: [] };
   return cache;
+}
+
+/** Başarı takibini sıfırlama dağıtımında yerel karışık geçmişini temizler. */
+export function resetMixedStore(): void {
+  cache = { version: 1, picks: [] };
+  try {
+    if (!existsSync(DATA_DIR)) mkdirSync(DATA_DIR, { recursive: true });
+    writeFileSync(FILE, JSON.stringify(cache), "utf8");
+  } catch {
+    /* PostgreSQL sıfırlaması ayrıca çalışır; disk yazımı başarısızsa yoksay. */
+  }
 }
 
 function saveStore(): void {
@@ -258,7 +269,7 @@ export async function runMixedTick(
   let graded = 0;
 
   const todays = data.picks.filter((pick) => pick.dateKey === dateKey);
-  // Gün 5 tahmine tamamlanır (aynı maç iki kez yazılmaz).
+  // Gün 3 tahmine tamamlanır (aynı maç iki kez yazılmaz).
   const needed = MIXED_PER_DAY - todays.length;
   if (needed > 0) {
     const existing = new Set(todays.map((pick) => pick.matchId));
