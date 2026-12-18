@@ -28,7 +28,18 @@ const MAX_LIVE_SUMMARIES = 14;
  */
 let feedCache: { key: string; at: number; feed: TodayFeed } | null = null;
 let refreshing: Promise<void> | null = null;
+let building: { key: string; promise: Promise<TodayFeed> } | null = null;
 const FEED_TTL_MS = 120_000;
+
+/** Aynı anda gelen soğuk başlangıç istekleri tek ağır ESPN taramasını paylaşır. */
+function buildFeedOnce(dateKey: string): Promise<TodayFeed> {
+  if (building?.key === dateKey) return building.promise;
+  const promise = buildFeed(dateKey).finally(() => {
+    if (building?.promise === promise) building = null;
+  });
+  building = { key: dateKey, promise };
+  return promise;
+}
 
 function dateLabel(dateKey: string): string {
   const year = Number(dateKey.slice(0, 4));
@@ -177,7 +188,7 @@ function previousDayKey(dateKey: string): string {
 /** Arka planda tazeleme (aynı anda tek istek) */
 function refreshInBackground(dateKey: string): void {
   if (refreshing) return;
-  refreshing = buildFeed(dateKey)
+  refreshing = buildFeedOnce(dateKey)
     .then((feed) => {
       feedCache = { key: dateKey, at: Date.now(), feed };
     })
@@ -196,7 +207,7 @@ export async function getTodayFeed(): Promise<TodayFeed> {
     refreshInBackground(dateKey);
     return feedCache.feed;
   }
-  return buildFeed(dateKey);
+  return buildFeedOnce(dateKey);
 }
 
 async function buildFeed(dateKey: string): Promise<TodayFeed> {
