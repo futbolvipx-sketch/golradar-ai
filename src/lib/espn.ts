@@ -132,7 +132,22 @@ export function getEspnDiagnostics(): EspnDiagnostic[] {
   return [...lastDiagnostics];
 }
 
-async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
+const espnInFlight = new Map<string, Promise<unknown>>();
+
+function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
+  // Aynı SSR isteği içinde birden fazla bileşen aynı kaynağı isterse tek fetch paylaşılır.
+  const existing = espnInFlight.get(url);
+  if (existing) return existing as Promise<T | null>;
+
+  const request = loadEspnJson<T>(url, revalidate);
+  espnInFlight.set(url, request);
+  void request.finally(() => {
+    if (espnInFlight.get(url) === request) espnInFlight.delete(url);
+  });
+  return request;
+}
+
+async function loadEspnJson<T>(url: string, revalidate: number): Promise<T | null> {
   let lastError = "";
 
   for (const target of hostVariants(url)) {
@@ -157,6 +172,9 @@ async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
           lastError = `HTTP ${response.status}`;
         }
         record({ url: target, status: response.status, ok: false, bytes: text.length, error: lastError });
+        // 404 kalıcıdır: aynı URL'yi tekrar denemek sonucu değiştirmez.
+        // Diğer ESPN host varyantları varsa sıradaki host yine denenebilir.
+        if (response.status === 404) break;
       } catch (error) {
         lastError = error instanceof Error ? error.message : String(error);
         record({ url: target, status: null, ok: false, bytes: 0, error: lastError });
@@ -166,7 +184,8 @@ async function espnJson<T>(url: string, revalidate: number): Promise<T | null> {
     }
   }
 
-  console.warn(`[espn] istek başarısız (${lastError}): ${url}`);
+  // Eksik takım/lig sezon istatistiği olağandır; gürültülü log üretmeden null döndür.
+  if (lastError !== "HTTP 404") console.warn(`[espn] istek başarısız (${lastError}): ${url}`);
   return null;
 }
 
