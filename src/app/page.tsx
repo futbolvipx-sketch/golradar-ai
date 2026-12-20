@@ -17,6 +17,17 @@ function pickCoupon(list: Coupon[], kind: CouponKind): Coupon | null {
   return sameKind[0] ?? null;
 }
 
+function timeLabel(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("tr-TR", {
+    timeZone: "Europe/Istanbul",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
 export default async function HomePage() {
   const feed = await getTodayFeed();
   const boards = await getCouponBoards();
@@ -62,7 +73,7 @@ export default async function HomePage() {
             <span className="brand-title">POLATTIPS</span>
             <span className="brand-sub">
               <i className="live-dot" aria-hidden="true" />
-              Günün 3 kuponu
+              3 kupon + karışık
             </span>
           </span>
         </div>
@@ -76,7 +87,8 @@ export default async function HomePage() {
         <div>
           <h1 className="page-title">Günün Kuponları</h1>
           <p className="page-sub">
-            {feed.dateLabel} · her türden tek kupon · riskli maç kupona girmez
+            {feed.dateLabel} · her kupon 4 farklı maç · maçlar kuponlar arasında tekrarlanmaz
+            {feed.degraded ? " · ESPN verisi alınamadı" : ` · ESPN son tarama ${timeLabel(feed.generatedAt)}`}
           </p>
         </div>
       </div>
@@ -102,10 +114,11 @@ export default async function HomePage() {
         </Link>
 
         <p className="tabs-note">
-          Her türden <b>tek kupon</b> kurulur (gol, korner, İY 0.5) ve gün içinde yenisi eklenmez.
-          Kuponlara yalnızca <b>risk seviyesi Yüksek olmayan</b> maçlar girer; 3 güvenli maç yoksa o
-          kupon hiç oluşturulmaz. Maç başladığında kartta dakika, skor, şut, isabetli şut, korner,
-          topla oynama ve ilk yarı golleri canlı gösterilir.
+          Gol, korner ve İY 0.5 türlerinin her birinde <b>tek 4 maçlık kupon</b> kurulur; karışık bölümde
+          de 4 maç bulunur. Aynı maç hiçbir yeni kuponda tekrar kullanılmaz. Dört uygun ve ayrı maç
+          bulunamazsa olasılık eşiklerini düşürmek veya seçim uydurmak yerine o kupon yayımlanmaz.
+          Maç başladığında dakika, skor, şut, isabetli şut, korner, topla oynama ve ilk yarı golleri
+          canlı gösterilir.
         </p>
 
         <p className="disclaimer">

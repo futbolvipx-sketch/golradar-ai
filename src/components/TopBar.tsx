@@ -23,7 +23,7 @@ export function TopBar({ preCount = 0, subtitle }: TopBarProps) {
           <span className="brand-title">POLATTIPS</span>
           <span className="brand-sub">
             <i className="live-dot" aria-hidden="true" />
-            {subtitle ?? "Günün 3 kuponu"}
+            {subtitle ?? "3 kupon + karışık"}
           </span>
         </span>
       </div>

@@ -88,7 +88,7 @@ async function bootstrap(sql: Sql): Promise<void> {
     applied_at timestamptz not null default now()
   )`);
 
-  // Karışık tahminler (günlük 3 maç, skordan notlanır)
+  // Karışık tahminler (günlük 4 ayrı maç, skordan notlanır)
   await step("gr_mixed_picks tablosu", () => sql`create table if not exists gr_mixed_picks (
     id text primary key,
     date_key text not null,

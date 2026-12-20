@@ -26,8 +26,8 @@ export type CouponKind = "goal" | "corner" | "ht05";
 /** Her türden TEK kupon: gol, korner ve İY 0.5. Başka kupon üretilmez. */
 export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05"];
 
-/** Her tür kuponda üç ayrı maç; model olasılığı kombinasyon olasılığı değildir. */
-export const COUPON_SIZE = 3;
+/** Her ayrı kuponda dört ayrı maç. */
+export const COUPON_SIZE = 4;
 
 export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
   goal: "Gol Kuponu",
@@ -96,7 +96,7 @@ export interface Coupon {
   status: CouponStatus;
   result: CouponResult;
   reason: string | null;
-  /** Kuponun birleşik olasılığı (seçimlerin çarpımı) */
+  /** Seçim olasılıklarının çarpımına dayalı yaklaşık kupon olasılığı */
   probability: number;
   /** Kuponu üreten model sürümü */
   modelVersion?: string;

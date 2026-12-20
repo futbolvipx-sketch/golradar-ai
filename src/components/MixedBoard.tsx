@@ -195,7 +195,7 @@ export function MixedBoard({ board }: { board: Board }) {
         <div className="mix-chips">
           <span className="mix-chip is-hit">✓ Tuttu {stats.hits}</span>
           <span className="mix-chip is-miss">✗ Tutmadı {stats.misses}</span>
-          <span className="mix-chip is-dim">Günde 3 tahmin</span>
+          <span className="mix-chip is-dim">Günde 4 tahmin</span>
         </div>
         <p className="mix-note">
           En güvenli maçlar maç toplamı 2.5 üst veya ev/deplasman takım golü 1.5 üst pazarlarından seçilir; maç toplamı 1.5 üst ve KG Var seçilmez.
@@ -207,7 +207,7 @@ export function MixedBoard({ board }: { board: Board }) {
       <h3 className="sub-title">
         Bugünün tahminleri{" "}
         <em className="sub-title-note">
-          günde 3 maç · skorlar canlı{updatedAt ? ` · 10 sn'de bir · ${updatedAt}` : ""}
+          4 farklı maç · skorlar canlı{updatedAt ? ` · 10 sn'de bir · ${updatedAt}` : ""}
         </em>
       </h3>
       {todayList.length === 0 ? (

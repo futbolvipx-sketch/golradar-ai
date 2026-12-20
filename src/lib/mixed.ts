@@ -15,7 +15,7 @@ import { isFriendlyLeague } from "./league-weight";
 
 /* ==========================================================================
    KARIŞIK TAHMİNLER
-   Her gün en fazla 5 maç seçilir; yalnızca maç toplamı 2.5 üst,
+   Her gün 4 farklı maç seçilir; yalnızca maç toplamı 2.5 üst,
    ev sahibi 1.5 üst veya deplasman 1.5 üst pazarlarından EN GÜVENLİ olanı yazılır.
    Maç toplamı 1.5 üstü ve KG Var yeni seçimlerde kullanılmaz; başlamış/geçmiş kayıtlar değiştirilmez.
    Sonuçlar ESPN skorboard'undan otomatik işlenir: tuttu / tutmadı / iptal.
@@ -25,7 +25,7 @@ import { isFriendlyLeague } from "./league-weight";
 const DATA_DIR = join(process.cwd(), ".data");
 const FILE = join(DATA_DIR, "mixed.json");
 /** Günlük karışık tahmin sayısı */
-export const MIXED_PER_DAY = 3;
+export const MIXED_PER_DAY = 4;
 /** Bir tahminin yazılabilmesi için gereken en düşük model olasılığı */
 const MIN_PROBABILITY = 0.6;
 const MAX_STORE_DAYS = 60;
@@ -145,12 +145,13 @@ interface Scored {
   probability: number;
 }
 
-/** Günün karışık tahminleri: maç başına en güvenli pazar, farklı pazar tercih edilir. */
+/** Günün karışık tahminleri: yalnız eşik üstü seçimler; maçlar tekrarlanmaz. */
 export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY): Scored[] {
   const candidates: Scored[] = [];
-  const fallback: Scored[] = [];
+  const seenMatches = new Set<string>();
   for (const match of matches) {
-    if (match.state !== "pre") continue;
+    if (match.state !== "pre" || seenMatches.has(match.id)) continue;
+    seenMatches.add(match.id);
     if (isFriendlyLeague(match.league)) continue;
     const probabilities = mixedMarketProbabilities(match);
     let best: { market: MixedMarket; probability: number } | null = null;
@@ -158,19 +159,14 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
       const probability = probabilities[market];
       if (!best || probability > best.probability) best = { market, probability };
     }
-    if (!best) continue;
-    const scored: Scored = { match, market: best.market, probability: best.probability };
-    // Eşiği geçenler önce; yetmezse en iyilerle tamamlanır (olasılık olduğu gibi yazılır).
-    if (best.probability >= MIN_PROBABILITY) candidates.push(scored);
-    else fallback.push(scored);
+    if (!best || best.probability < MIN_PROBABILITY) continue;
+    candidates.push({ match, market: best.market, probability: best.probability });
   }
 
   candidates.sort((a, b) => b.probability - a.probability);
-  fallback.sort((a, b) => b.probability - a.probability);
-
   const chosen: Scored[] = [];
   const used = new Map<MixedMarket, number>();
-  // Pazar çeşitliliği: aynı pazardan en fazla 2 (mümkün olduğunca farklı pazarlar).
+  // Önce pazar çeşitliliği, sonra kalan en iyi adaylar.
   for (const item of candidates) {
     if (chosen.length >= limit) break;
     const count = used.get(item.market) ?? 0;
@@ -181,11 +177,6 @@ export function selectMixedPicks(matches: AnalyzedMatch[], limit = MIXED_PER_DAY
   for (const item of candidates) {
     if (chosen.length >= limit) break;
     if (chosen.includes(item)) continue;
-    used.set(item.market, (used.get(item.market) ?? 0) + 1);
-    chosen.push(item);
-  }
-  for (const item of fallback) {
-    if (chosen.length >= limit) break;
     chosen.push(item);
   }
   return chosen.slice(0, limit);
@@ -257,27 +248,33 @@ export interface MixedTickResult {
   graded: number;
 }
 
+/** Aynı güne ait karışık seçim maç kimlikleri (diğer kuponlardan ayırmak için). */
+export function getMixedMatchIds(dateKey: string): string[] {
+  return readStore().picks.filter((pick) => pick.dateKey === dateKey).map((pick) => pick.matchId);
+}
+
 /**
- * Günün karışık tahminlerini kurar (günde tek sefer) ve bekleyenleri notlar.
+ * Günün karışık tahminlerini yalnızca dört uygun, farklı maç hazırsa kurar;
+ * maçları diğer kuponlarla ortak kullanmaz ve bekleyenleri notlar.
  */
 export async function runMixedTick(
   dateKey: string,
   matches: AnalyzedMatch[],
+  excludedMatchIds: string[] = [],
 ): Promise<MixedTickResult> {
   const data = readStore();
   let created = 0;
   let graded = 0;
 
   const todays = data.picks.filter((pick) => pick.dateKey === dateKey);
-  // Gün 3 tahmine tamamlanır (aynı maç iki kez yazılmaz).
-  const needed = MIXED_PER_DAY - todays.length;
-  if (needed > 0) {
-    const existing = new Set(todays.map((pick) => pick.matchId));
-    const pool = matches.filter((match) => !existing.has(match.id));
-    const picks = selectMixedPicks(pool, needed).map((item) => makePick(item, dateKey));
-    if (picks.length > 0) {
-      data.picks.push(...picks);
-      created = picks.length;
+  if (todays.length === 0) {
+    const excluded = new Set(excludedMatchIds);
+    const pool = matches.filter((match) => !excluded.has(match.id));
+    const picks = selectMixedPicks(pool, MIXED_PER_DAY);
+    if (picks.length === MIXED_PER_DAY) {
+      const newPicks = picks.map((item) => makePick(item, dateKey));
+      data.picks.push(...newPicks);
+      created = newPicks.length;
     }
   }
 

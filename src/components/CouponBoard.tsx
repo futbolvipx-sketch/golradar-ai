@@ -229,10 +229,15 @@ function CouponCard({
 
       <div className="cp-stats">
         <span>{coupon.kind === "corner" ? "7.5 üst korner" : coupon.kind === "goal" ? "2.5 üst gol" : "İY 0.5 üst gol"}</span>
-        <span>Kupon olasılığı %{Math.round(coupon.probability * 100)}</span>
+        <span title="Maç seçimlerinin model olasılıkları çarpılarak hesaplanan yaklaşık değer.">
+          Yaklaşık kupon olasılığı %{Math.round(coupon.probability * 100)}
+        </span>
         {settled > 0 ? <span>{settled} maç sonuçlandı</span> : null}
         {startedAny && updatedAt ? <span>canlı · {updatedAt}</span> : null}
       </div>
+      <p className="cp-prob-note">
+        Birleşik olasılık, seçim olasılıklarının çarpımına dayalı yaklaşık model hesabıdır; garanti değildir.
+      </p>
 
       <ul className="cp-sel-list">
         {coupon.selections.map((selection, index) => {

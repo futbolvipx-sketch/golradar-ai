@@ -1,22 +1,23 @@
 # PolatTips
 
-**Günün maç önü fikstürünü** ESPN verisinden çekip Poisson + Dixon-Coles modeliyle analiz eden
-mobil-öncelikli uygulama. Sadece üç piyasa: **1.5 üst**, **2.5 üst** ve **korner üst**.
-Next.js 15 (App Router) · TypeScript · Render.
+Mobil öncelikli futbol tahmin uygulaması. Maçları ESPN verisi ve olasılık modeliyle inceler; gerçekleşen sonuçları otomatik izler. Next.js 15 · TypeScript · Render.
 
-> ⚠️ Olasılık motorudur: kesin sonuç garantisi yoktur, bahis tavsiyesi değildir.
+> ⚠️ Yüzdeler model tahminidir; kesin sonuç garantisi veya bahis tavsiyesi değildir.
 
-## Ne yapar?
+## Güncel kupon kuralları (izole iyileştirme dalı)
 
-| Sekme | İçerik |
+- Gol 2.5 üst, korner 7.5 üst, İY 0.5 üst ve karışık bölümün her birinde **4 farklı maç** hedeflenir.
+- Yeni kuponlar arasında aynı maç tekrar kullanılmaz. Dört uygun ve ayrı maç bulunamazsa eşikler düşürülmez ve o kupon üretilmez.
+- Karışık seçimler yalnız maç toplamı 2.5 üst veya ev/deplasman takım golü 1.5 üst pazarlarını kullanır; maç toplamı 1.5 üst ve KG Var kullanılmaz.
+- Var olan ve sonuçlanmış geçmiş kayıtlar değiştirilmez. Bu değişiklik `feature/coupon-quality` dalındadır; canlıya henüz dağıtılmamıştır.
+- Başarı oranı gerçek sonuçlardan hesaplanır ve örnek sayısıyla gösterilir. Kupon birleşik olasılığı seçim olasılıklarının çarpımına dayalı yaklaşık değerdir.
+
+## Uygulama bölümleri
+
+| Bölüm | İçerik |
 | --- | --- |
-| **Ana Sayfa** `/` | 3 piyasa düğmesi (1.5 üst · 2.5 üst · korner üst), her biri o hattın en yüksek yüzdelisi 3 maç; altında bugünün maç önü programı |
-| **Maç Önü** `/guvenilir` | Bugünün tüm başlamamış maçları, tek listede 1.5 / 2.5 / korner yüzdeleriyle; filtre düğmeleri tarayıcıda çalışır (gecikme yok) |
-| **Korner** `/korner` | Üst korner hatları; beklenen korner + takım bazlı gerçek korner verisi |
-| **Başarı** `/basar` | Öneri günlüğü + **model karnesi** (bugünün bitmiş maçlarında 1.5/2.5/MS isabeti) |
-| **Maç detayı** `/mac/[id]` | Takım radarları, 1X2, piyasalar, skor ızgarası, model yorumu |
-
-Canlı maç katmanı ve takip listesi kaldırıldı.
+| **Ana Sayfa** `/` | Üç ayrı kupon türü ve karışık tahminler; maç tekrarı önleme, veri zamanı ve canlı istatistikler |
+| **Başarı** `/basar` | Kupon geçmişi, pazar bazlı sonuçlar, kalibrasyon ve örnek sayıları |
 
 ### Motor (`src/lib/model.ts`)
 1. **Güç katsayıları:** ESPN puan durumundan takım başına `attack` / `defense` (lig ortalamasına

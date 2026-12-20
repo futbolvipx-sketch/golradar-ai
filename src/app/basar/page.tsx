@@ -96,6 +96,11 @@ export default async function SuccessPage() {
             </div>
           </div>
 
+          <p className="model-caveat">
+            Bu oran yalnızca {model.settled} sonuçlanmış seçimin geçmişini özetler; örnek sayısını
+            dikkate al ve bunu geleceğe dönük garanti olarak yorumlama.
+          </p>
+
           <h3 className="sub-title">Kalibrasyon (olasılık dilimleri)</h3>
           <table className="cal-table">
             <thead>

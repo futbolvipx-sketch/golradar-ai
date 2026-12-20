@@ -20,7 +20,7 @@ import {
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
 import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import { pushConfigured, sendPushToAll } from "./push";
-import { hydrateMixedFromDb, resetMixedStore, runMixedTick } from "./mixed";
+import { getMixedMatchIds, hydrateMixedFromDb, resetMixedStore, runMixedTick } from "./mixed";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
 import { cornerTeamEstimate, firstHalfTeamEstimate, getTeamSplits, type TeamSplits } from "./team-splits";
 import type { AnalyzedMatch } from "./types";
@@ -252,12 +252,12 @@ interface Candidate {
   edge: number | null;
 }
 
-const MODEL_VERSION = "poisson-radar-3.2+three-match";
+const MODEL_VERSION = "poisson-radar-3.2+four-match-distinct";
 
 // Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
 const VALUE_EDGE_PREFERENCE = 0.05;
 
-// Günün her kuponunda üç farklı maç olmalı; istemciyle ortak COUPON_SIZE kullanılır.
+// Her yeni kuponda dört farklı maç olmalı; istemciyle ortak COUPON_SIZE kullanılır.
 
 /** Model + piyasa karşılaştırmalı sıralama puanı (değer öne çıkar). */
 function rankScore(candidate: Candidate): number {
@@ -504,8 +504,8 @@ async function summaryFor(match: AnalyzedMatch) {
 }
 
 /**
- * Günün tek türden (gol ya da korner) kuponu: o tür için en olası ve en güvenli
- * COUPON_SIZE (2) maç seçilir. Türler karıştırılmaz; gün içindeki bütün maç önü maçlar taranır.
+ * Günün tek türden kuponu: ilgili tür için en olası ve güvenli COUPON_SIZE maçı seçilir.
+ * Türler karıştırılmaz; diğer kuponlarda kullanılan maçlar aday havuzundan çıkarılır.
  */
 async function buildCoupon(
   feedMatches: AnalyzedMatch[],
@@ -516,14 +516,16 @@ async function buildCoupon(
   excludeIds: string[] = [],
 ): Promise<Coupon | null> {
   const type = COUPON_KIND_SELECTION[kind];
-  // Hazırlık/dostluk maçları kupona hiç girmez (gerçek maç havuzu kullanılır)
-  const allPre = feedMatches.filter(
-    (match) => match.state === "pre" && leagueWeight(match.league) > 0,
-  );
-  if (allPre.length === 0) return null;
-  // Diğer kuponda kullanılan maçlar tekrar edilmesin; yeterli maç kalmıyorsa havuza dönülür.
-  const unique = allPre.filter((match) => !excludeIds.includes(match.id));
-  const dayMatches = unique.length >= COUPON_SIZE ? unique : allPre;
+  // Hazırlık/dostluk maçları ve başka kuponlarda kullanılan maçlar çıkarılır.
+  const excluded = new Set(excludeIds);
+  const seen = new Set<string>();
+  const dayMatches = feedMatches.filter((match) => {
+    if (match.state !== "pre" || leagueWeight(match.league) <= 0) return false;
+    if (excluded.has(match.id) || seen.has(match.id)) return false;
+    seen.add(match.id);
+    return true;
+  });
+  if (dayMatches.length < COUPON_SIZE) return null;
 
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
@@ -651,14 +653,15 @@ async function buildCoupon(
 }
 
 /**
- * Günün üç kuponunu üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol
- * (her biri COUPON_SIZE = 3 farklı maçtan oluşur).
+ * Günün üç ayrı kuponunu üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol.
+ * Her biri dört farklı maçtan oluşur; karışık seçimlerle de maç paylaşmaz.
  * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
 async function ensureDayCoupons(
   dateKey: string,
   matches: AnalyzedMatch[],
   force = false,
+  mixedMatchIds: string[] = [],
 ): Promise<number> {
   const data = loadStore();
   const coupons = data.days[dateKey] ?? [];
@@ -670,9 +673,12 @@ async function ensureDayCoupons(
 
   for (const kind of COUPON_KINDS) {
     if (existing.has(kind)) continue;
-    const usedElsewhere = coupons
-      .filter((coupon) => coupon.kind !== kind)
-      .flatMap((coupon) => coupon.selections.map((selection) => selection.matchId));
+    const usedElsewhere = [
+      ...mixedMatchIds,
+      ...coupons
+        .filter((coupon) => coupon.kind !== kind)
+        .flatMap((coupon) => coupon.selections.map((selection) => selection.matchId)),
+    ];
     const coupon = await buildCoupon(
       matches,
       dateKey,
@@ -875,11 +881,16 @@ export function runCouponTick(force = false): Promise<TickResult> {
         .map((coupon) => coupon.id),
     );
 
-    const created = await ensureDayCoupons(dateKey, feed.matches, force);
-
-    // Karışık tahminler: günün 3 maçı + sonuç notlama (skordan)
+    // Önce iki depoyu yükle ki yeni kuponlar tüm diğer kupon türlerindeki maçları dışlasın.
     await hydrateMixedFromDb().catch(() => 0);
-    const mixed = await runMixedTick(dateKey, feed.matches).catch(() => ({ created: 0, graded: 0 }));
+    const existingMixedIds = getMixedMatchIds(dateKey);
+    const created = await ensureDayCoupons(dateKey, feed.matches, force, existingMixedIds);
+
+    // Karışık tahminler de aynı günün ayrı kuponlarında kullanılan maçları dışlar.
+    const couponMatchIds = (loadStore().days[dateKey] ?? []).flatMap((coupon) =>
+      coupon.selections.map((selection) => selection.matchId),
+    );
+    const mixed = await runMixedTick(dateKey, feed.matches, couponMatchIds).catch(() => ({ created: 0, graded: 0 }));
 
     const todayIndex = new Map<string, MatchFacts>(
       feed.matches.map((match) => [
