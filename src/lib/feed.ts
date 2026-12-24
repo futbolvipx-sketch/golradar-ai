@@ -15,6 +15,7 @@ import {
 } from "./espn";
 import { GOAL_SIGNAL_THRESHOLD } from "./analysis";
 import { leagueWeight } from "./league-weight";
+import { sportmonksConfigured } from "./sportmonks";
 import type { AnalyzedMatch, HeroStats, LeagueSummary, MatchState, PickResult, TodayFeed } from "./types";
 
 export { GOAL_SIGNAL_THRESHOLD };
@@ -201,10 +202,9 @@ export async function getTodayFeed(): Promise<TodayFeed> {
 
 async function buildFeed(dateKey: string): Promise<TodayFeed> {
   // Tek istekte dünyadaki tüm maçlar (dün + bugün), sonra Istanbul gününe göre süzülür
-  const [todayEvents, previousEvents] = await Promise.all([
-    fetchAllEvents(dateKey),
-    fetchAllEvents(previousDayKey(dateKey)),
-  ]);
+  const [todayEvents, previousEvents] = sportmonksConfigured()
+    ? [await fetchAllEvents(dateKey), []]
+    : await Promise.all([fetchAllEvents(dateKey), fetchAllEvents(previousDayKey(dateKey))]);
 
   // Gün sınırı: gece yarısını geçen maçlar için dün de çekilir ama
   // yalnızca BUGÜN (Istanbul) oynanan maçlar listeye girer.
@@ -229,8 +229,7 @@ async function buildFeed(dateKey: string): Promise<TodayFeed> {
 
   // Puan durumu yalnızca bugün maçı olan ligler için (en fazla 14 lig, 4'erli gruplar)
   const leagueSlugs = [...new Set(events.map((event) => event.league.slug))]
-    .filter((slug) => slug !== "unknown")
-    .slice(0, 14);
+    .filter((slug) => slug !== "unknown");
 
   const tableByLeague = new Map<string, LeagueTable>();
   const TABLE_CHUNK = 4;
@@ -258,8 +257,13 @@ async function buildFeed(dateKey: string): Promise<TodayFeed> {
     table: tableByLeague.get(event.league.slug) ?? emptyTable,
   }));
 
-  // Canlı maç kalmadığı için canlı özet (şut/korner) çekilmez
+  // Sadece canlı maçlar için ayrıntılı özet iste; ilgili korner/şut istatistikleri yoksa null kalır.
   const summaries = new Map<string, MatchSummary>();
+  const liveEvents = events.filter((event) => event.state === "in").slice(0, MAX_LIVE_SUMMARIES);
+  await Promise.all(liveEvents.map(async (event) => {
+    const summary = await fetchMatchSummary(event.league.slug, event.id, 30);
+    if (summary) summaries.set(event.id, summary);
+  }));
 
   // Maç önü zenginleştirme: takım sezon istatistikleri (gerçek korner ortalamaları)
   const MAX_ENRICHED = 20;
@@ -292,8 +296,6 @@ async function buildFeed(dateKey: string): Promise<TodayFeed> {
 
   const matches = sortMatches(
     rawEvents
-      // Canlı maç yok: sadece maç önü ve bitmiş maçlar (başarı takibi için) tutulur
-      .filter(({ event }) => event.state !== "in")
       .map(({ event, table }) => {
       const extras =
         event.state === "pre"
@@ -312,7 +314,7 @@ async function buildFeed(dateKey: string): Promise<TodayFeed> {
     dateKey,
     dateLabel: dateLabel(dateKey),
     generatedAt: new Date().toISOString(),
-    source: "espn",
+    source: sportmonksConfigured() ? "sportmonks" : "espn",
     matches,
     leagues: buildLeagueSummary(matches),
     stats: buildStats(matches),

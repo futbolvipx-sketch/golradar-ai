@@ -1,3 +1,4 @@
+import { fetchSportmonksFixture, mapSportmonksFixture, mapSportmonksSummary } from "./sportmonks";
 import { verifiedFirstHalfCorners, type RawSummary, type RecentMatchRef } from "./espn";
 
 /* ==========================================================================
@@ -82,6 +83,31 @@ async function fetchSample(eventId: string): Promise<MatchSample | null> {
 
   let value: MatchSample | null = null;
   try {
+    if (eventId.startsWith("sm:")) {
+      const fixture = await fetchSportmonksFixture(eventId.slice(3), SAMPLE_TTL_SECONDS);
+      const event = fixture ? mapSportmonksFixture(fixture) : null;
+      if (fixture && event) {
+        const summary = await mapSportmonksSummary(fixture, event);
+        const homeId = summary.teamIds.home ?? "";
+        const awayId = summary.teamIds.away ?? "";
+        if (homeId && awayId) {
+          const firstHalfGoals: Record<string, number> = { [homeId]: 0, [awayId]: 0 };
+          for (const item of summary.events) {
+            if (!/goal/i.test(item.type)) continue;
+            const minute = minuteOf(item.clock);
+            const teamId = item.teamId ?? "";
+            if (minute !== null && minute > 0 && minute <= 45 && teamId) firstHalfGoals[teamId] = (firstHalfGoals[teamId] ?? 0) + 1;
+          }
+          value = {
+            homeId,
+            awayId,
+            firstHalfGoals,
+            corners: { [homeId]: summary.homeStats.corners, [awayId]: summary.awayStats.corners },
+            firstHalfCorners: { [homeId]: summary.firstHalfCorners?.home ?? null, [awayId]: summary.firstHalfCorners?.away ?? null },
+          };
+        }
+      }
+    } else {
     const response = await fetch(`${ESPN_BASE}/all/summary?event=${eventId}`, {
       next: { revalidate: SAMPLE_TTL_SECONDS },
     });
@@ -134,8 +160,17 @@ async function fetchSample(eventId: string): Promise<MatchSample | null> {
         value = { homeId: String(homeId), awayId: String(awayId), firstHalfGoals, corners, firstHalfCorners };
       }
     }
+    }
   } catch {
     value = null;
+  }
+
+  if (eventId.startsWith("sm:") && value) {
+    const totals = Object.values(value.corners).filter((item): item is number => item !== null);
+    if (totals.length === 2) {
+      cornerObservations.push((totals[0] ?? 0) + (totals[1] ?? 0));
+      if (cornerObservations.length > MAX_CORNER_OBSERVATIONS) cornerObservations.shift();
+    }
   }
 
   if (sampleCache.size > SAMPLE_CACHE_MAX) sampleCache.clear();

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { MODEL_VERSION } from "@/lib/model";
+import { sportmonksConfigured } from "@/lib/sportmonks";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -14,7 +15,7 @@ export async function GET() {
     {
       status: "ok",
       model: MODEL_VERSION,
-      source: "espn",
+      source: sportmonksConfigured() ? "sportmonks" : "espn",
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     },

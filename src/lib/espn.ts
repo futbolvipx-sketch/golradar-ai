@@ -2,6 +2,16 @@
  * ESPN açık skor API'si — GOL RADAR AI'nın gerçek veri kaynağı.
  * Anahtar gerekmez; tüm istekler Next.js fetch cache'i üzerinden önbelleklenir.
  */
+import {
+  fetchSportmonksFixture,
+  fetchSportmonksFixtures,
+  fetchSportmonksTable,
+  fetchSportmonksTeamStats,
+  mapSportmonksFixture,
+  mapSportmonksSummary,
+  parseSportmonksSlug,
+  sportmonksConfigured,
+} from "./sportmonks";
 
 export interface EspnLeague {
   slug: string;
@@ -314,6 +324,8 @@ export async function fetchTeamStats(
   teamId: string,
   year: number,
 ): Promise<TeamSeasonStats | null> {
+  const sportmonks = parseSportmonksSlug(leagueSlug);
+  if (sportmonks) return fetchSportmonksTeamStats(teamId, sportmonks.seasonId);
   const data = await espnJson<{
     splits?: { categories?: { stats?: { name?: string; value?: number }[] }[] };
   }>(
@@ -506,6 +518,13 @@ function dayKeyOf(iso: string): string {
  * Yalnızca istenen Istanbul gününe ait maçlar döner.
  */
 export async function fetchAllEvents(dateKey: string): Promise<EspnEvent[]> {
+  if (sportmonksConfigured()) {
+    const fixtures = await fetchSportmonksFixtures(dateKey);
+    return fixtures.flatMap((fixture) => {
+      const event = mapSportmonksFixture(fixture);
+      return event ? [event] : [];
+    });
+  }
   const [catalog, data] = await Promise.all([
     fetchLeagueCatalog(),
     espnJson<RawScoreboard>(`${ESPN_BASE}/all/scoreboard?dates=${dateKey}`, 120),
@@ -581,6 +600,8 @@ interface RawStandings {
 
 /** Ligin puan durumundan hücum/savunma katsayıları (lig ortalamasına göre) */
 export async function fetchLeagueTable(league: EspnLeague): Promise<LeagueTable> {
+  const sportmonks = parseSportmonksSlug(league.slug);
+  if (sportmonks) return fetchSportmonksTable(sportmonks.leagueId, sportmonks.seasonId);
   const data = await espnJson<RawStandings>(
     `https://site.api.espn.com/apis/v2/sports/soccer/${league.slug}/standings`,
     21600,
@@ -810,6 +831,13 @@ export async function fetchMatchSummary(
   eventId: string,
   revalidate = 30,
 ): Promise<MatchSummary | null> {
+  if (leagueSlug.startsWith("sm.")) {
+    const fixtureId = eventId.replace(/^sm:/, "");
+    const fixture = await fetchSportmonksFixture(fixtureId, revalidate);
+    if (!fixture) return null;
+    const event = mapSportmonksFixture(fixture);
+    return event ? mapSportmonksSummary(fixture, event) : null;
+  }
   const data = await espnJson<RawSummary>(
     `${ESPN_BASE}/${leagueSlug}/summary?event=${eventId}`,
     revalidate,

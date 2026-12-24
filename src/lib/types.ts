@@ -145,7 +145,7 @@ export interface TodayFeed {
   dateKey: string;
   dateLabel: string;
   generatedAt: string;
-  source: "espn";
+  source: "espn" | "sportmonks";
   matches: AnalyzedMatch[];
   leagues: LeagueSummary[];
   stats: HeroStats;

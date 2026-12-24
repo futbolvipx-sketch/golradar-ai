@@ -32,3 +32,5 @@ services:
         fromDatabase:
           name: golradar-db
           property: connectionString
+      - key: SPORTMONKS_API_TOKEN
+        sync: false
