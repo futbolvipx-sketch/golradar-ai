@@ -2,11 +2,12 @@
    Burada node modülü import edilmez. */
 
 export type SelectionType = "over25" | "corner75" | "ht05" | "htCorner35";
+export type ActiveSelectionType = Exclude<SelectionType, "over25">;
 
-export const SELECTION_TYPES: SelectionType[] = ["over25", "corner75", "ht05", "htCorner35"];
+export const SELECTION_TYPES: ActiveSelectionType[] = ["corner75", "ht05", "htCorner35"];
 
 export const SELECTION_LABEL: Record<SelectionType, string> = {
-  over25: "2.5 Üst Gol",
+  over25: "2.5 Üst Gol", // eski kayıtları okuyabilmek için tutulur
   corner75: "7.5 Üst Korner",
   ht05: "İY 0.5 Üst Gol",
   htCorner35: "İY 3.5 Üst Korner",
@@ -20,13 +21,13 @@ export const SELECTION_SHORT: Record<SelectionType, string> = {
 };
 
 /**
- * Kuponlar karışık değildir: her dönem için ayrı 2.5 gol, 7.5 maç korneri,
- * İY 0.5 gol ve İY 3.5 korner kuponları hazırlanır.
+ * Aktif kupon türleri. "goal" yalnızca eski kayıtları okuyabilmek için korunur.
  */
 export type CouponKind = "goal" | "corner" | "ht05" | "htCorner35";
+export type ActiveCouponKind = Exclude<CouponKind, "goal">;
 
-/** Her türden TEK kupon. Başka kupon üretilmez. */
-export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05", "htCorner35"];
+/** Yalnız bu üç kupon türü üretilir ve gösterilir. */
+export const COUPON_KINDS: ActiveCouponKind[] = ["corner", "ht05", "htCorner35"];
 
 /** Her ayrı kuponda dört ayrı maç. */
 export const COUPON_SIZE = 4;

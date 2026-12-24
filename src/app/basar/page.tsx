@@ -290,8 +290,8 @@ export default async function SuccessPage() {
 
         <p className="disclaimer">
           Başarı yüzdesi yalnızca <b>sonuçlanmış</b> kuponları sayar; bekleyen ve iptal olan kuponlar
-          yüzdeye dahil edilmez. Sonuçlar gerçek skordan (2.5 üst gol) ve ESPN maç özetindeki korner
-          toplamından (7.5 üst korner) hesaplanır.
+          yüzdeye dahil edilmez. Sonuçlar İY 0.5 üst gol, İY 3.5 üst korner ve maç korneri
+          verilerinden hesaplanır.
         </p>
       </main>
     </div>

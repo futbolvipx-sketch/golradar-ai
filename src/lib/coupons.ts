@@ -20,7 +20,7 @@ import {
 import { getFirstHalfCalibration, type FirstHalfCalibration } from "./firstHalf";
 import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import { pushConfigured, sendPushToAll } from "./push";
-import { getMixedMatchIds, hydrateMixedFromDb, resetMixedStore, runMixedTick } from "./mixed";
+import { resetMixedStore } from "./mixed";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
 import {
   cornerTeamEstimate,
@@ -683,7 +683,6 @@ async function ensureDayCoupons(
   dateKey: string,
   matches: AnalyzedMatch[],
   force = false,
-  mixedMatchIds: string[] = [],
 ): Promise<number> {
   const data = loadStore();
   const coupons = data.days[dateKey] ?? [];
@@ -695,12 +694,9 @@ async function ensureDayCoupons(
 
   for (const kind of COUPON_KINDS) {
     if (existing.has(kind)) continue;
-    const usedElsewhere = [
-      ...mixedMatchIds,
-      ...coupons
-        .filter((coupon) => coupon.kind !== kind)
-        .flatMap((coupon) => coupon.selections.map((selection) => selection.matchId)),
-    ];
+    const usedElsewhere = coupons
+      .filter((coupon) => coupon.kind !== "goal" && coupon.kind !== kind)
+      .flatMap((coupon) => coupon.selections.map((selection) => selection.matchId));
     const coupon = await buildCoupon(
       matches,
       dateKey,
@@ -901,8 +897,6 @@ export interface TickResult {
   updated: number;
   finished: number;
   closingCaptured?: number;
-  mixedCreated?: number;
-  mixedGraded?: number;
 }
 
 export function runCouponTick(force = false): Promise<TickResult> {
@@ -920,16 +914,7 @@ export function runCouponTick(force = false): Promise<TickResult> {
         .map((coupon) => coupon.id),
     );
 
-    // Önce iki depoyu yükle ki yeni kuponlar tüm diğer kupon türlerindeki maçları dışlasın.
-    await hydrateMixedFromDb().catch(() => 0);
-    const existingMixedIds = getMixedMatchIds(dateKey);
-    const created = await ensureDayCoupons(dateKey, feed.matches, force, existingMixedIds);
-
-    // Karışık tahminler de aynı günün ayrı kuponlarında kullanılan maçları dışlar.
-    const couponMatchIds = (loadStore().days[dateKey] ?? []).flatMap((coupon) =>
-      coupon.selections.map((selection) => selection.matchId),
-    );
-    const mixed = await runMixedTick(dateKey, feed.matches, couponMatchIds).catch(() => ({ created: 0, graded: 0 }));
+    const created = await ensureDayCoupons(dateKey, feed.matches, force);
 
     const todayIndex = new Map<string, MatchFacts>(
       feed.matches.map((match) => [
@@ -1039,8 +1024,6 @@ export function runCouponTick(force = false): Promise<TickResult> {
       updated,
       finished,
       closingCaptured,
-      mixedCreated: mixed.created,
-      mixedGraded: mixed.graded,
     };
   })().finally(() => {
     running = null;
@@ -1061,12 +1044,12 @@ export async function getCouponBoards(): Promise<CouponBoards> {
   const data = loadStore();
   const all = Object.entries(data.days)
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
-    .flatMap(([, coupons]) => coupons);
+    .flatMap(([, coupons]) => coupons)
+    .filter((coupon) => coupon.kind !== "goal");
 
   const sorted = [...all].sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
-    if (a.periodIndex !== b.periodIndex) return a.periodIndex - b.periodIndex;
-    return (a.kind === "goal" ? 0 : 1) - (b.kind === "goal" ? 0 : 1);
+    return a.periodIndex - b.periodIndex;
   });
 
   return {
@@ -1111,7 +1094,8 @@ export function getCouponStats(range: StatsRange = "day"): CouponStats {
 
   const coupons = Object.entries(data.days)
     .filter(([dateKey]) => inRange(dateKey))
-    .flatMap(([, list]) => list);
+    .flatMap(([, list]) => list)
+    .filter((coupon) => coupon.kind !== "goal");
 
   const decided = coupons.filter((coupon) => coupon.result === "won" || coupon.result === "lost");
   const won = coupons.filter((coupon) => coupon.result === "won").length;
@@ -1234,7 +1218,8 @@ export function getModelReport(range: StatsRange = "month"): ModelReport {
   const inRange = rangeFilter(range);
   const coupons = Object.entries(data.days)
     .filter(([dateKey]) => inRange(dateKey))
-    .flatMap(([, list]) => list);
+    .flatMap(([, list]) => list)
+    .filter((coupon) => coupon.kind !== "goal");
 
   const picks = coupons.flatMap((coupon) => coupon.selections);
   const settled = picks.filter(

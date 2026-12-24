@@ -2,17 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { MixedBoard } from "@/components/MixedBoard";
 import type { LiveStatsPayload } from "@/lib/live";
 import {
   COUPON_KINDS,
   COUPON_KIND_LABEL,
   COUPON_KIND_SHORT,
   COUPON_SIZE,
+  type ActiveCouponKind,
   type Coupon,
-  type CouponKind,
   type CouponSelection,
-  type MixedBoard as MixedBoardData,
 } from "@/lib/coupon-types";
 
 interface LiveStats {
@@ -77,20 +75,15 @@ function OutcomeTag({ selection }: { selection: CouponSelection }) {
 
 export function CouponBoard({
   coupons,
-  mixed,
   initialLive = {},
 }: {
-  coupons: Record<CouponKind, Coupon | null>;
-  mixed?: MixedBoardData | null;
+  coupons: Record<ActiveCouponKind, Coupon | null>;
   initialLive?: Record<string, LiveStatsPayload>;
 }) {
-  // Sekmeler: üç kupon türü + karışık tahminler
-  type Tab = CouponKind | "mixed";
-  // Varsayılan sekme: kuponu olan ilk tür (yoksa gol).
-  const [tab, setTab] = useState<Tab>(
-    () => COUPON_KINDS.find((item) => coupons[item] !== null) ?? "goal",
+  const [tab, setTab] = useState<ActiveCouponKind>(
+    () => COUPON_KINDS.find((item) => coupons[item] !== null) ?? "corner",
   );
-  const kind: CouponKind = tab === "mixed" ? "goal" : tab;
+  const kind = tab;
   const [live, setLive] = useState<Record<string, LiveStats>>(initialLive);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
@@ -145,30 +138,9 @@ export function CouponBoard({
             <span className="msw-label">{COUPON_KIND_SHORT[item]}</span>
           </button>
         ))}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "mixed"}
-          className={`msw-btn ${tab === "mixed" ? "is-active" : ""}`}
-          onClick={() => setTab("mixed")}
-        >
-          <span className="msw-label">Karışık</span>
-        </button>
       </div>
 
-      {tab === "mixed" ? (
-        <div className="mix-wrap">
-          {mixed ? (
-            <MixedBoard board={mixed} />
-          ) : (
-            <p className="mix-empty">Karışık tahminler hazırlanıyor.</p>
-          )}
-        </div>
-      ) : null}
-
-      {tab !== "mixed" ? (
-        <>
-          {coupon ? (
+      {coupon ? (
         <CouponCard
           coupon={coupon}
           live={live}
@@ -190,9 +162,7 @@ export function CouponBoard({
               : `Bugün bu tür için yeterli güvenli maç bulunamadı. Riskli maç kupona alınmaz; ${COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur.`}
           </p>
         </section>
-          )}
-        </>
-      ) : null}
+      )}
     </div>
   );
 }
@@ -232,11 +202,9 @@ function CouponCard({
         <span>
           {coupon.kind === "corner"
             ? "7.5 üst maç korneri"
-            : coupon.kind === "goal"
-              ? "2.5 üst gol"
-              : coupon.kind === "htCorner35"
-                ? "İY 3.5 üst korner"
-                : "İY 0.5 üst gol"}
+            : coupon.kind === "htCorner35"
+              ? "İY 3.5 üst korner"
+              : "İY 0.5 üst gol"}
         </span>
         <span title="Maç seçimlerinin model olasılıkları çarpılarak hesaplanan yaklaşık değer.">
           Yaklaşık kupon olasılığı %{Math.round(coupon.probability * 100)}

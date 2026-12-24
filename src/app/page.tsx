@@ -4,14 +4,13 @@ import { AlertBell } from "@/components/AlertBell";
 import { CouponBoard } from "@/components/CouponBoard";
 import { KeepWarm } from "@/components/KeepWarm";
 import { ThemeToggle } from "@/components/ThemeToggle";
-import { COUPON_KINDS, getCouponBoards, type Coupon, type CouponKind } from "@/lib/coupons";
-import { getMixedBoard } from "@/lib/mixed";
+import { COUPON_KINDS, getCouponBoards, type Coupon, type ActiveCouponKind } from "@/lib/coupons";
 import { getTodayFeed } from "@/lib/feed";
 import { fetchLiveMap } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
 
-function pickCoupon(list: Coupon[], kind: CouponKind): Coupon | null {
+function pickCoupon(list: Coupon[], kind: ActiveCouponKind): Coupon | null {
   const sameKind = list.filter((coupon) => coupon.kind === kind);
   if (sameKind.length === 0) return null;
   return sameKind[0] ?? null;
@@ -39,7 +38,7 @@ export default async function HomePage() {
       acc[kind] = pickCoupon(today, kind);
       return acc;
     },
-    {} as Record<CouponKind, Coupon | null>,
+    {} as Record<ActiveCouponKind, Coupon | null>,
   );
 
   // Başlamış maçların canlı istatistikleri ilk boyamada hazır olsun.
@@ -54,7 +53,6 @@ export default async function HomePage() {
   );
   const initialLive = liveEntries.length > 0 ? await fetchLiveMap(liveEntries, 12) : {};
 
-  const mixed = getMixedBoard(15, feed.dateKey, feed.matches);
   const completedToday = today.filter((coupon) => coupon.status === "completed").length;
 
   return (
@@ -73,7 +71,7 @@ export default async function HomePage() {
             <span className="brand-title">POLATTIPS</span>
             <span className="brand-sub">
               <i className="live-dot" aria-hidden="true" />
-              4 kupon + karışık
+              3 kupon
             </span>
           </span>
         </div>
@@ -88,13 +86,13 @@ export default async function HomePage() {
           <h1 className="page-title">Günün Kuponları</h1>
           <p className="page-sub">
             {feed.dateLabel} · her kupon 4 farklı maç · maçlar kuponlar arasında tekrarlanmaz
-            {feed.degraded ? " · ESPN verisi alınamadı" : ` · ESPN son tarama ${timeLabel(feed.generatedAt)}`}
+            {feed.degraded ? " · maç verisi alınamadı" : ` · ${feed.source === "sportmonks" ? "Sportmonks" : "ESPN"} son tarama ${timeLabel(feed.generatedAt)}`}
           </p>
         </div>
       </div>
 
       <main className="screen">
-        <CouponBoard coupons={byKind} mixed={mixed} initialLive={initialLive} />
+        <CouponBoard coupons={byKind} initialLive={initialLive} />
 
         <Link className="track-btn" href="/basar">
           <span className="track-icon" aria-hidden="true">
@@ -114,18 +112,16 @@ export default async function HomePage() {
         </Link>
 
         <p className="tabs-note">
-          Gol, maç korneri ve iki ilk yarı türünün her birinde <b>tek 4 maçlık kupon</b> kurulur; karışık
-          bölümde de 4 maç bulunur. Aynı maç hiçbir kuponda tekrar kullanılmaz. İY 3.5 korner için yalnız
-          ESPN'in final korner toplamlarıyla doğrulanan ilk yarı olay kayıtları kullanılır. Dört uygun ve
-          ayrı maç bulunamazsa olasılık eşiklerini düşürmek veya seçim uydurmak yerine o kupon yayımlanmaz.
-          Maç başladığında dakika, skor, şut, isabetli şut, korner, topla oynama ve ilk yarı golleri
-          canlı gösterilir.
+          Yalnızca <b>İY 0.5 üst gol</b>, <b>İY 3.5 üst korner</b> ve <b>7.5 üst maç korneri</b>
+          kuponları gösterilir. Her kuponda 4 farklı maç hedeflenir; maçlar kuponlar arasında tekrarlanmaz.
+          İY 3.5 korner için sağlayıcının final korner toplamlarıyla doğrulanmış ilk yarı olay kayıtları
+          kullanılır. Dört uygun maç bulunamazsa eşikler düşürülmez, seçim uydurulmaz. Canlı maçlarda
+          dakika, skor ve mevcut istatistikler gösterilir.
         </p>
 
         <p className="disclaimer">
-          Maçlar ve istatistikler ESPN verisinden alınır (skorboard, canlı maç özeti, takım sezon
-          istatistikleri, son 5 maç) ve DraftKings toplam gol oranlarıyla karşılaştırılır. Yüzdeler
-          model olasılığıdır; kesin sonuç garantisi yoktur, bahis kararı size aittir.
+          Maçlar ve mevcut istatistikler {feed.source === "sportmonks" ? "Sportmonks" : "ESPN"} sağlayıcısından alınır.
+          Yüzdeler model olasılığıdır; kesin sonuç garantisi yoktur, bahis kararı size aittir.
         </p>
       </main>
 
