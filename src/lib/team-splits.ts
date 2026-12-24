@@ -1,12 +1,12 @@
-import type { RecentMatchRef } from "./espn";
+import { verifiedFirstHalfCorners, type RawSummary, type RecentMatchRef } from "./espn";
 
 /* ==========================================================================
    TAKIM BAZLI İLK YARI ve EV/DEPLASMAN KORNER VERİSİ
    ESPN skorboard'u ilk yarı gollerini ya da kornerleri vermiyor; bu bilgi
-   yalnız maç özetinde (keyEvents + boxscore) var. Bu modül, takımın son
-   maçlarının özetlerini çekip sayar:
+   maç özetlerinden çıkarılır. Bu modül, takımın son maçlarını çekip sayar:
      · İlk yarıda atılan/yenilen gol (keyEvents, ≤45')
-     · Kazanılan/verilen korner (boxscore wonCorners), ev ve deplasman ayrı
+     · Maç kornerleri (boxscore wonCorners), ev ve deplasman ayrı
+     · İlk yarı kornerleri (commentary play-by-play), yalnız final toplamlarıyla doğrulanırsa
    Hepsi gerçek maç verisidir; örneklem yetmezse null döner ve model kendi
    tabanına düşer (uydurma yok).
    ========================================================================== */
@@ -32,9 +32,16 @@ interface RawSummaryLike {
     period?: { number?: number };
     team?: { id?: string };
   }[];
+  commentary?: {
+    play?: {
+      type?: { text?: string; type?: string };
+      period?: { number?: number };
+      team?: { id?: string; displayName?: string };
+    };
+  }[];
   boxscore?: {
     teams?: {
-      team?: { id?: string };
+      team?: { id?: string; displayName?: string };
       statistics?: { name?: string; displayValue?: string }[];
     }[];
   };
@@ -45,8 +52,10 @@ export interface MatchSample {
   awayId: string;
   /** takım kimliği → ilk yarıda attığı gol */
   firstHalfGoals: Record<string, number>;
-  /** takım kimliği → kazandığı korner (veri yoksa null) */
+  /** takım kimliği → maç boyunca kazandığı korner (veri yoksa null) */
   corners: Record<string, number | null>;
+  /** İlk yarı kornerleri; yalnız tam play-by-play ile doğrulanırsa sayısal */
+  firstHalfCorners: Record<string, number | null>;
 }
 
 const sampleCache = new Map<string, { at: number; value: MatchSample | null }>();
@@ -105,12 +114,24 @@ async function fetchSample(eventId: string): Promise<MatchSample | null> {
           corners[teamId] = Number.isFinite(parsed) ? parsed : null;
         }
 
+        const firstHalfCorners: Record<string, number | null> = { [homeId]: null, [awayId]: null };
+        const verified = verifiedFirstHalfCorners(data as RawSummary);
+        if (verified) {
+          const [homeTeam, awayTeam] = data.boxscore?.teams ?? [];
+          const homeTeamId = String(homeTeam?.team?.id ?? "");
+          const awayTeamId = String(awayTeam?.team?.id ?? "");
+          if (homeTeamId && awayTeamId) {
+            firstHalfCorners[homeTeamId] = verified.home;
+            firstHalfCorners[awayTeamId] = verified.away;
+          }
+        }
+
         const totals = Object.values(corners).filter((item): item is number => item !== null);
         if (totals.length === 2) {
           cornerObservations.push((totals[0] ?? 0) + (totals[1] ?? 0));
           if (cornerObservations.length > MAX_CORNER_OBSERVATIONS) cornerObservations.shift();
         }
-        value = { homeId: String(homeId), awayId: String(awayId), firstHalfGoals, corners };
+        value = { homeId: String(homeId), awayId: String(awayId), firstHalfGoals, corners, firstHalfCorners };
       }
     }
   } catch {
@@ -140,9 +161,12 @@ export interface TeamSplits {
   firstHalf: { home: VenueFirstHalf; away: VenueFirstHalf };
   /** Kornerler (ev / deplasman ayrı) */
   corners: { home: VenueCorners; away: VenueCorners };
+  /** Doğrulanmış ilk yarı kornerleri (ev / deplasman ayrı) */
+  firstHalfCorners: { home: VenueCorners; away: VenueCorners };
   /** Ev + deplasman toplamı (venue örneklemi yetmezse kullanılır) */
   firstHalfTotal: VenueFirstHalf;
   cornersTotal: VenueCorners;
+  firstHalfCornersTotal: VenueCorners;
 }
 
 const EMPTY_VENUE_FH: VenueFirstHalf = { matches: 0, goalsFor: 0, goalsAgainst: 0 };
@@ -165,8 +189,10 @@ export async function getTeamSplits(
     teamId,
     firstHalf: { home: { ...EMPTY_VENUE_FH }, away: { ...EMPTY_VENUE_FH } },
     corners: { home: { ...EMPTY_VENUE_CORNERS }, away: { ...EMPTY_VENUE_CORNERS } },
+    firstHalfCorners: { home: { ...EMPTY_VENUE_CORNERS }, away: { ...EMPTY_VENUE_CORNERS } },
     firstHalfTotal: { ...EMPTY_VENUE_FH },
     cornersTotal: { ...EMPTY_VENUE_CORNERS },
+    firstHalfCornersTotal: { ...EMPTY_VENUE_CORNERS },
   };
 
   let used = 0;
@@ -201,6 +227,18 @@ export async function getTeamSplits(
       splits.cornersTotal.matches += 1;
       splits.cornersTotal.won += ownCorners;
       splits.cornersTotal.conceded += oppCorners ?? 0;
+    }
+
+    const ownFirstHalfCorners = sample.firstHalfCorners[teamId];
+    const opponentFirstHalfCorners = sample.firstHalfCorners[opponentId];
+    if (ownFirstHalfCorners !== null && ownFirstHalfCorners !== undefined && opponentFirstHalfCorners !== null && opponentFirstHalfCorners !== undefined) {
+      const venueFirstHalfCorners = isHome ? splits.firstHalfCorners.home : splits.firstHalfCorners.away;
+      venueFirstHalfCorners.matches += 1;
+      venueFirstHalfCorners.won += ownFirstHalfCorners;
+      venueFirstHalfCorners.conceded += opponentFirstHalfCorners;
+      splits.firstHalfCornersTotal.matches += 1;
+      splits.firstHalfCornersTotal.won += ownFirstHalfCorners;
+      splits.firstHalfCornersTotal.conceded += opponentFirstHalfCorners;
     }
   }
 
@@ -295,5 +333,37 @@ export function cornerTeamEstimate(
     globalMean ? ` (son ${globalMean.n} maçın ortalaması ${globalMean.value.toFixed(1)} ile ${expected.toFixed(1)})` : ""
   }`;
 
+  return { expected, samples, note };
+}
+
+export interface FirstHalfCornerEstimate {
+  expected: number;
+  samples: number;
+  note: string;
+}
+
+function firstHalfCornersFor(splits: TeamSplits, venue: "home" | "away"): VenueCorners & { venueUsed: string } {
+  const specific = splits.firstHalfCorners[venue];
+  if (specific.matches >= MIN_SAMPLES) return { ...specific, venueUsed: venue === "home" ? "ev" : "deplasman" };
+  return { ...splits.firstHalfCornersTotal, venueUsed: "tüm" };
+}
+
+/** Yalnız doğrulanmış geçmiş play-by-play verisinden ilk yarı korner beklentisi. */
+export function firstHalfCornerEstimate(
+  home: TeamSplits | null,
+  away: TeamSplits | null,
+): FirstHalfCornerEstimate | null {
+  if (!home || !away) return null;
+  const homeWon = firstHalfCornersFor(home, "home");
+  const homeConceded = firstHalfCornersFor(home, "home");
+  const awayWon = firstHalfCornersFor(away, "away");
+  const awayConceded = firstHalfCornersFor(away, "away");
+  const samples = Math.min(homeWon.matches, homeConceded.matches, awayWon.matches, awayConceded.matches);
+  if (samples < MIN_SAMPLES) return null;
+
+  const homeExpected = (homeWon.won / homeWon.matches + awayConceded.conceded / awayConceded.matches) / 2;
+  const awayExpected = (awayWon.won / awayWon.matches + homeConceded.conceded / homeConceded.matches) / 2;
+  const expected = Math.max(0, homeExpected + awayExpected);
+  const note = `doğrulanmış ilk yarı kornerleri (${samples} maç; ${homeWon.venueUsed}/${awayWon.venueUsed} örneklemi) → beklenen ${expected.toFixed(1)}`;
   return { expected, samples, note };
 }

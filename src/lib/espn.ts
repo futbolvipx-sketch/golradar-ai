@@ -690,6 +690,8 @@ export interface RecentMatchRef {
 export interface MatchSummary {
   homeStats: LiveTeamStats;
   awayStats: LiveTeamStats;
+  /** Yalnız tam olay dökümü maç sonu wonCorners toplamıyla doğrulanırsa dolu olur. */
+  firstHalfCorners: { home: number; away: number } | null;
   /** ESPN takım kimlikleri (korner/İY verisi bu kimliklerle eşleştirilir) */
   teamIds: { home: string | null; away: string | null };
   /** Son 5 maçın kimlikleri — takım bazlı ilk yarı/korner örneklemi için */
@@ -701,13 +703,20 @@ export interface MatchSummary {
   lastFive: { home: RecentForm; away: RecentForm };
 }
 
-interface RawSummary {
+export interface RawSummary {
   boxscore?: {
     teams?: {
-      team?: { id?: string };
+      team?: { id?: string; displayName?: string };
       statistics?: { name?: string; displayValue?: string }[];
     }[];
   };
+  commentary?: {
+    play?: {
+      type?: { text?: string; type?: string };
+      period?: { number?: number };
+      team?: { id?: string; displayName?: string };
+    };
+  }[];
   keyEvents?: {
     clock?: { displayValue?: string };
     type?: { text?: string };
@@ -739,6 +748,53 @@ interface RawSummary {
       awayTeamScore?: string;
     }[];
   }[];
+}
+
+/**
+ * İlk yarı kornerlerini yalnızca ESPN olay dökümü iki takımın maç sonu
+ * wonCorners toplamlarıyla birebir eşleşiyorsa kabul eder. Eksik/uyuşmayan
+ * play-by-play verisi tahminde veya sonuçlandırmada kullanılmaz.
+ */
+export function verifiedFirstHalfCorners(data: RawSummary): { home: number; away: number } | null {
+  const [home, away] = data.boxscore?.teams ?? [];
+  if (!home?.team?.id || !away?.team?.id) return null;
+
+  const totalFor = (team: NonNullable<NonNullable<RawSummary["boxscore"]>["teams"]>[number]): number | null => {
+    const raw = team.statistics?.find((stat) => stat.name === "wonCorners")?.displayValue;
+    const value = raw === undefined ? Number.NaN : Number(raw);
+    return Number.isInteger(value) && value >= 0 ? value : null;
+  };
+  const homeTotal = totalFor(home);
+  const awayTotal = totalFor(away);
+  if (homeTotal === null || awayTotal === null) return null;
+
+  const idsByName = new Map<string, string>();
+  for (const team of [home, away]) {
+    const name = team.team?.displayName?.trim().toLocaleLowerCase();
+    const id = team.team?.id;
+    if (name && id) idsByName.set(name, String(id));
+  }
+
+  const allCorners: Record<string, number> = { [String(home.team.id)]: 0, [String(away.team.id)]: 0 };
+  const firstHalf: Record<string, number> = { [String(home.team.id)]: 0, [String(away.team.id)]: 0 };
+  const commentary = data.commentary;
+  if (!Array.isArray(commentary) || commentary.length === 0) return null;
+
+  for (const item of commentary) {
+    const play = item.play;
+    if (!play) continue;
+    if ((play.type?.type ?? "").toLowerCase() !== "corner-awarded" && play.type?.text !== "Corner Awarded") continue;
+    const id = play.team?.id ? String(play.team.id) : idsByName.get(play.team?.displayName?.trim().toLocaleLowerCase() ?? "");
+    const period = play.period?.number;
+    if (!id || (id !== String(home.team.id) && id !== String(away.team.id)) || (period !== 1 && period !== 2)) {
+      return null;
+    }
+    allCorners[id] = (allCorners[id] ?? 0) + 1;
+    if (period === 1) firstHalf[id] = (firstHalf[id] ?? 0) + 1;
+  }
+
+  if (allCorners[String(home.team.id)] !== homeTotal || allCorners[String(away.team.id)] !== awayTotal) return null;
+  return { home: firstHalf[String(home.team.id)] ?? 0, away: firstHalf[String(away.team.id)] ?? 0 };
 }
 
 const EMPTY_STATS: LiveTeamStats = {
@@ -858,6 +914,7 @@ export async function fetchMatchSummary(
   return {
     homeStats: statsFor(first),
     awayStats: statsFor(second),
+    firstHalfCorners: verifiedFirstHalfCorners(data),
     teamIds: { home: homeId ?? null, away: awayId ?? null },
     recent: { home: recentFor(homeId), away: recentFor(awayId) },
     live: {

@@ -22,7 +22,13 @@ import { edgeOf, marketFirstHalfProb, marketProbAtLine } from "./market";
 import { pushConfigured, sendPushToAll } from "./push";
 import { getMixedMatchIds, hydrateMixedFromDb, resetMixedStore, runMixedTick } from "./mixed";
 import { isFriendlyLeague, leagueWeight } from "./league-weight";
-import { cornerTeamEstimate, firstHalfTeamEstimate, getTeamSplits, type TeamSplits } from "./team-splits";
+import {
+  cornerTeamEstimate,
+  firstHalfCornerEstimate,
+  firstHalfTeamEstimate,
+  getTeamSplits,
+  type TeamSplits,
+} from "./team-splits";
 import type { AnalyzedMatch } from "./types";
 
 /* ==========================================================================
@@ -252,7 +258,7 @@ interface Candidate {
   edge: number | null;
 }
 
-const MODEL_VERSION = "poisson-radar-3.2+four-match-distinct";
+const MODEL_VERSION = "poisson-radar-3.3+verified-first-half-corners";
 
 // Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
 const VALUE_EDGE_PREFERENCE = 0.05;
@@ -464,6 +470,22 @@ function candidatesFor(
     }${evidence ? `; ${evidence}` : ""}${edgeNote(htProb, htMarket)}.`,
   });
 
+  // İY 3.5 üst korner: yalnız geçmiş maçlarının olay dökümü final korner
+  // istatistikleriyle doğrulanmış takımlardan aday üret; veri yoksa seçim yok.
+  const firstHalfCorners = firstHalfCornerEstimate(splits.home, splits.away);
+  if (firstHalfCorners) {
+    const firstHalfCornerProb = poissonOver(firstHalfCorners.expected, 3.5);
+    candidates.push({
+      type: "htCorner35",
+      probability: firstHalfCornerProb,
+      marketProbability: null,
+      edge: null,
+      confidence: Math.round(Math.min(95, firstHalfCornerProb * 100 * 0.75 + firstHalfCorners.samples * 3)),
+      quality: 100 - Math.abs(firstHalfCornerProb - 0.75) * 190 + firstHalfCornerProb * 10 + firstHalfCorners.samples,
+      analysis: `İY 3.5 üst korner modeli %${Math.round(firstHalfCornerProb * 100)} olasılık veriyor. ${firstHalfCorners.note}. Yalnız final maç korner toplamlarıyla doğrulanmış ilk yarı olay kayıtları kullanıldı; ilk yarı korner verisi bulunmayan maç aday yapılmaz.`,
+    });
+  }
+
   return candidates.sort((a, b) => b.quality - a.quality);
 }
 
@@ -479,8 +501,8 @@ function selectionThreshold(type: SelectionType): number {
 /* --------------------------- kupon üretimi ------------------------------- */
 
 function couponId(dateKey: string, kind: CouponKind): string {
-  const suffix = kind === "goal" ? "G" : kind === "corner" ? "C" : "H";
-  return `K-${dateKey}-${suffix}`;
+  const suffix: Record<CouponKind, string> = { goal: "G", corner: "C", ht05: "H", htCorner35: "HC" };
+  return `K-${dateKey}-${suffix[kind]}`;
 }
 
 const MONTHS_TR = [
@@ -530,7 +552,7 @@ async function buildCoupon(
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
       ? match.goalProb.over25
-      : type === "corner75"
+      : type === "corner75" || type === "htCorner35"
         ? (match.cornerLines.find((line) => line.line === 7.5)?.probability ?? 0)
         : firstHalfProbability(match, calibration);
 
@@ -541,7 +563,7 @@ async function buildCoupon(
   const prefiltered = [...dayMatches].sort((a, b) => weightedMetric(b) - weightedMetric(a)).slice(0, 12);
 
   // Korner ve İY 0.5 için takımın son maçlarından gerçek ev/deplasman verisi çekilir.
-  const needsSplits = type === "corner75" || type === "ht05";
+  const needsSplits = type === "corner75" || type === "ht05" || type === "htCorner35";
 
   const evaluated: { match: AnalyzedMatch; candidate: Candidate }[] = [];
   for (let i = 0; i < prefiltered.length; i += 4) {
@@ -653,8 +675,8 @@ async function buildCoupon(
 }
 
 /**
- * Günün üç ayrı kuponunu üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol.
- * Her biri dört farklı maçtan oluşur; karışık seçimlerle de maç paylaşmaz.
+ * Günün ayrı kuponlarını üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol
+ * ve doğrulanmış veriye bağlı İY 3.5 üst korner. Kuponlar maç paylaşmaz.
  * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
 async function ensureDayCoupons(
@@ -703,7 +725,7 @@ async function ensureDayCoupons(
   }
 
   if (coupons.length > 0) {
-    const order: Record<CouponKind, number> = { goal: 0, corner: 1, ht05: 2 };
+    const order: Record<CouponKind, number> = { goal: 0, corner: 1, ht05: 2, htCorner35: 3 };
     data.days[dateKey] = coupons.sort((a, b) => order[a.kind] - order[b.kind]);
     await persistCoupons(data.days[dateKey] ?? []);
   }
@@ -802,6 +824,19 @@ async function gradeSelection(
     return { changed: true };
   }
 
+  if (selection.type === "htCorner35") {
+    const firstHalfCorners = summary.firstHalfCorners;
+    if (!firstHalfCorners) {
+      selection.outcome = "void";
+      selection.actual = "İY korner verisi doğrulanamadı";
+      return { changed: true };
+    }
+    const total = firstHalfCorners.home + firstHalfCorners.away;
+    selection.outcome = total > 3.5 ? "hit" : "miss";
+    selection.actual = `İY ${total} korner`;
+    return { changed: true };
+  }
+
   const homeCorners = summary.homeStats.corners;
   const awayCorners = summary.awayStats.corners;
   if (homeCorners === null || awayCorners === null) {
@@ -820,6 +855,9 @@ function evaluateCoupon(coupon: Coupon): void {
   const anyPending = outcomes.includes("pending");
   const allVoid = outcomes.every((outcome) => outcome === "void");
   const anyMiss = outcomes.includes("miss");
+  const hasUnverifiedFirstHalfCorners = coupon.selections.some(
+    (selection) => selection.type === "htCorner35" && selection.outcome === "void",
+  );
   const allSettled = coupon.selections.every((selection) => selection.state === "post");
 
   // durum
@@ -832,6 +870,7 @@ function evaluateCoupon(coupon: Coupon): void {
   if (allVoid) coupon.result = "void";
   else if (anyMiss) coupon.result = "lost";
   else if (anyPending) coupon.result = "pending";
+  else if (hasUnverifiedFirstHalfCorners) coupon.result = "void";
   else coupon.result = "won";
 
   if (coupon.result === "won") {
@@ -842,7 +881,7 @@ function evaluateCoupon(coupon: Coupon): void {
       .map((selection) => `${selection.home}-${selection.away} (${selection.label}: ${selection.actual ?? "—"})`);
     coupon.reason = `Gerçekleşmeyen seçim: ${missed.join(", ")}.`;
   } else if (coupon.result === "void") {
-    coupon.reason = "Maçlar iptal/ertelendi ya da veri alınamadı; kupon değerlendirilemedi.";
+    coupon.reason = "En az bir maç iptal edildi ya da gerekli sonuç verisi doğrulanamadı; kupon başarılı sayılmadı.";
   } else if (coupon.status === "started") {
     const pending = coupon.selections.filter((selection) => selection.outcome === "pending").length;
     coupon.reason = `${pending} seçim devam ediyor.`;
@@ -919,7 +958,7 @@ export function runCouponTick(force = false): Promise<TickResult> {
     const captureClosing = (coupon: Coupon, selection: CouponSelection): void => {
       if (selection.closeProbability !== null && selection.closeProbability !== undefined) return;
       if (selection.outcome !== "pending" || selection.state !== "pre") return;
-      if (selection.type === "corner75") return; // korner hattı için oran yayınlanmıyor
+      if (selection.type === "corner75" || selection.type === "htCorner35") return; // bu korner hattında piyasa oranı yok
       const minutesToKickoff = (new Date(selection.kickoff).getTime() - Date.now()) / 60_000;
       if (minutesToKickoff > 45 || minutesToKickoff < -5) return;
       const odds = oddsById.get(selection.matchId);

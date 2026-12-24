@@ -1,30 +1,32 @@
 /* Kupon tipleri ve etiketleri — istemci (tarayıcı) tarafında da kullanılabilir.
    Burada node modülü import edilmez. */
 
-export type SelectionType = "over25" | "corner75" | "ht05";
+export type SelectionType = "over25" | "corner75" | "ht05" | "htCorner35";
 
-export const SELECTION_TYPES: SelectionType[] = ["over25", "corner75", "ht05"];
+export const SELECTION_TYPES: SelectionType[] = ["over25", "corner75", "ht05", "htCorner35"];
 
 export const SELECTION_LABEL: Record<SelectionType, string> = {
   over25: "2.5 Üst Gol",
   corner75: "7.5 Üst Korner",
   ht05: "İY 0.5 Üst Gol",
+  htCorner35: "İY 3.5 Üst Korner",
 };
 
 export const SELECTION_SHORT: Record<SelectionType, string> = {
   over25: "2.5 Üst Gol",
   corner75: "Korner 7.5 Üst",
   ht05: "İY 0.5 Üst",
+  htCorner35: "İY 3.5 Üst Korner",
 };
 
 /**
- * Kuponlar karışık değildir: her dönem için ayrı "Gol Kuponu" (yalnız 2.5 üst gol)
- * ve "Korner Kuponu" (yalnız 7.5 üst korner) hazırlanır.
+ * Kuponlar karışık değildir: her dönem için ayrı 2.5 gol, 7.5 maç korneri,
+ * İY 0.5 gol ve İY 3.5 korner kuponları hazırlanır.
  */
-export type CouponKind = "goal" | "corner" | "ht05";
+export type CouponKind = "goal" | "corner" | "ht05" | "htCorner35";
 
-/** Her türden TEK kupon: gol, korner ve İY 0.5. Başka kupon üretilmez. */
-export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05"];
+/** Her türden TEK kupon. Başka kupon üretilmez. */
+export const COUPON_KINDS: CouponKind[] = ["goal", "corner", "ht05", "htCorner35"];
 
 /** Her ayrı kuponda dört ayrı maç. */
 export const COUPON_SIZE = 4;
@@ -33,18 +35,21 @@ export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
   goal: "Gol Kuponu",
   corner: "Korner Kuponu",
   ht05: "İY 0.5 Üst Kuponu",
+  htCorner35: "İY 3.5 Üst Korner Kuponu",
 };
 
 export const COUPON_KIND_SHORT: Record<CouponKind, string> = {
   goal: "2.5 ÜST GOL",
   corner: "7.5 ÜST KORNER",
   ht05: "İY 0.5 ÜST",
+  htCorner35: "İY 3.5 KORNER",
 };
 
 export const COUPON_KIND_SELECTION: Record<CouponKind, SelectionType> = {
   goal: "over25",
   corner: "corner75",
   ht05: "ht05",
+  htCorner35: "htCorner35",
 };
 
 export type RiskLevel = "Düşük" | "Orta" | "Yüksek";

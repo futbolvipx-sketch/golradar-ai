@@ -73,7 +73,7 @@ export default async function HomePage() {
             <span className="brand-title">POLATTIPS</span>
             <span className="brand-sub">
               <i className="live-dot" aria-hidden="true" />
-              3 kupon + karışık
+              4 kupon + karışık
             </span>
           </span>
         </div>
@@ -114,9 +114,10 @@ export default async function HomePage() {
         </Link>
 
         <p className="tabs-note">
-          Gol, korner ve İY 0.5 türlerinin her birinde <b>tek 4 maçlık kupon</b> kurulur; karışık bölümde
-          de 4 maç bulunur. Aynı maç hiçbir yeni kuponda tekrar kullanılmaz. Dört uygun ve ayrı maç
-          bulunamazsa olasılık eşiklerini düşürmek veya seçim uydurmak yerine o kupon yayımlanmaz.
+          Gol, maç korneri ve iki ilk yarı türünün her birinde <b>tek 4 maçlık kupon</b> kurulur; karışık
+          bölümde de 4 maç bulunur. Aynı maç hiçbir kuponda tekrar kullanılmaz. İY 3.5 korner için yalnız
+          ESPN'in final korner toplamlarıyla doğrulanan ilk yarı olay kayıtları kullanılır. Dört uygun ve
+          ayrı maç bulunamazsa olasılık eşiklerini düşürmek veya seçim uydurmak yerine o kupon yayımlanmaz.
           Maç başladığında dakika, skor, şut, isabetli şut, korner, topla oynama ve ilk yarı golleri
           canlı gösterilir.
         </p>

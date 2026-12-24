@@ -185,8 +185,9 @@ export function CouponBoard({
             <span className="cp-result is-pending">Kupon yok</span>
           </header>
           <p className="cp-reason">
-            Bugün bu tür için yeterli <b>güvenli</b> maç bulunamadı. Riskli maç kupona alınmaz;{" "}
-            {COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur ve bir daha yenisi eklenmez.
+            {kind === "htCorner35"
+              ? `Bugün doğrulanmış ilk yarı korner verisi ve güven eşiğini geçen ${COUPON_SIZE} farklı maç bulunamadı. Veri eksikse tahmin yapılmaz; eşik düşürülmez.`
+              : `Bugün bu tür için yeterli güvenli maç bulunamadı. Riskli maç kupona alınmaz; ${COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur.`}
           </p>
         </section>
           )}
@@ -213,7 +214,7 @@ function CouponCard({
   ).length;
 
   return (
-    <section className={`coupon daily ${coupon.kind === "corner" ? "is-corner" : "is-goal"}`}>
+    <section className={`coupon daily ${coupon.kind === "corner" || coupon.kind === "htCorner35" ? "is-corner" : "is-goal"}`}>
       <header className="cp-head">
         <div className="cp-title">
           <b>{COUPON_KIND_LABEL[coupon.kind]}</b>
@@ -228,7 +229,15 @@ function CouponCard({
       </header>
 
       <div className="cp-stats">
-        <span>{coupon.kind === "corner" ? "7.5 üst korner" : coupon.kind === "goal" ? "2.5 üst gol" : "İY 0.5 üst gol"}</span>
+        <span>
+          {coupon.kind === "corner"
+            ? "7.5 üst maç korneri"
+            : coupon.kind === "goal"
+              ? "2.5 üst gol"
+              : coupon.kind === "htCorner35"
+                ? "İY 3.5 üst korner"
+                : "İY 0.5 üst gol"}
+        </span>
         <span title="Maç seçimlerinin model olasılıkları çarpılarak hesaplanan yaklaşık değer.">
           Yaklaşık kupon olasılığı %{Math.round(coupon.probability * 100)}
         </span>
