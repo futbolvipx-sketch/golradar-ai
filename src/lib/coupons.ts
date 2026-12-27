@@ -26,7 +26,9 @@ import {
   cornerTeamEstimate,
   firstHalfCornerEstimate,
   firstHalfTeamEstimate,
+  getHeadToHead,
   getTeamSplits,
+  type HeadToHeadEvidence,
   type TeamSplits,
 } from "./team-splits";
 import type { AnalyzedMatch } from "./types";
@@ -258,12 +260,12 @@ interface Candidate {
   edge: number | null;
 }
 
-const MODEL_VERSION = "poisson-radar-3.3+verified-first-half-corners";
+const MODEL_VERSION = "poisson-radar-3.4+h2h-venue10-partial-coupons";
 
 // Kupon seçiminde tercih edilen en düşük değer (model − piyasa), 5 puan.
 const VALUE_EDGE_PREFERENCE = 0.05;
 
-// Her yeni kuponda dört farklı maç olmalı; istemciyle ortak COUPON_SIZE kullanılır.
+// Kupon başına üst sınır 4 maçtır; 1-3 uygun maç varsa eksik kupon oluşturulur.
 
 /** Model + piyasa karşılaştırmalı sıralama puanı (değer öne çıkar). */
 function rankScore(candidate: Candidate): number {
@@ -343,20 +345,27 @@ function firstHalfTeamProbability(
   match: AnalyzedMatch,
   calibration: FirstHalfCalibration,
   splits: { home: TeamSplits | null; away: TeamSplits | null },
+  h2h: HeadToHeadEvidence,
 ): FirstHalfTeamProbability {
   const modelLambda = Math.max(0.12, (match.firstHalf.lambda / 0.46) * calibration.share);
   const estimate = firstHalfTeamEstimate(splits.home, splits.away);
   const weight = estimate ? Math.min(0.45, estimate.samples / 8) : 0;
   const lambda = estimate ? modelLambda * (1 - weight) + estimate.lambda * weight : modelLambda;
   const model = Math.min(0.97, Math.max(0.05, 1 - Math.exp(-lambda)));
-  const blended =
+  const calibrated =
     calibration.empiricalRate === null || calibration.blend <= 0
       ? model
       : model * (1 - calibration.blend) + calibration.empiricalRate * calibration.blend;
+  const h2hRate = h2h.firstHalfMatches > 0 ? (h2h.firstHalfOver05 + 1) / (h2h.firstHalfMatches + 2) : null;
+  const h2hWeight = h2hRate === null ? 0 : Math.min(0.18, (h2h.firstHalfMatches / 5) * 0.18);
+  const blended = h2hRate === null ? calibrated : calibrated * (1 - h2hWeight) + h2hRate * h2hWeight;
   return {
     probability: Math.min(0.97, Math.max(0.05, blended)),
     lambda,
-    note: estimate ? `${estimate.note}; ağırlık %${Math.round(weight * 100)}` : null,
+    note: [
+      estimate ? `${estimate.note}; ağırlık %${Math.round(weight * 100)}` : null,
+      h2h.firstHalfMatches > 0 ? `H2H son ${h2h.firstHalfMatches} maçın ${h2h.firstHalfOver05} tanesinde İY gol; ağırlık %${Math.round(h2hWeight * 100)}` : null,
+    ].filter(Boolean).join("; ") || null,
   };
 }
 
@@ -368,6 +377,7 @@ function candidatesFor(
   awayStats: TeamSeasonStats | null,
   calibration: FirstHalfCalibration,
   splits: { home: TeamSplits | null; away: TeamSplits | null } = { home: null, away: null },
+  h2h: HeadToHeadEvidence = { games: 0, scoreMatches: 0, over25: 0, btts: 0, avgGoals: null, firstHalfMatches: 0, firstHalfOver05: 0, cornerMatches: 0, avgTotalCorners: null, firstHalfCornerMatches: 0, avgFirstHalfCorners: null },
 ): Candidate[] {
   const candidates: Candidate[] = [];
   const evidence = recentEvidence(match, homeForm, awayForm);
@@ -378,8 +388,13 @@ function candidatesFor(
 
   // 1) 2.5 üst gol — model + piyasa + son 5 maç
   const over25Base = match.goalProb.over25;
-  const over25Prob =
+  const recentOver25Prob =
     formOver25 === null ? over25Base : Math.min(0.92, over25Base * 0.78 + formOver25 * 0.22);
+  const h2hOver25Rate = h2h.scoreMatches > 0 ? (h2h.over25 + 1) / (h2h.scoreMatches + 2) : null;
+  const h2hOver25Weight = h2hOver25Rate === null ? 0 : Math.min(0.12, (h2h.scoreMatches / 5) * 0.12);
+  const over25Prob = h2hOver25Rate === null
+    ? recentOver25Prob
+    : recentOver25Prob * (1 - h2hOver25Weight) + h2hOver25Rate * h2hOver25Weight;
   const over25Market = marketProbAtLine(match.odds, 2.5);
   candidates.push({
     type: "over25",
@@ -395,7 +410,7 @@ function candidatesFor(
       match.odds ? `, piyasa (${match.odds.provider}) toplam ${match.odds.totalLine} çizgisinde üstü %${Math.round(match.odds.over * 100)} görüyor` : ""
     }. Toplam xG ${(match.prediction.xgHome + match.prediction.xgAway).toFixed(2)}${
       evidence ? `; ${evidence}` : ""
-    }${edgeNote(over25Prob, over25Market)}.`,
+    }${h2h.scoreMatches > 0 ? `; H2H son ${h2h.scoreMatches} maçta ${h2h.over25} kez 2.5 üst, ortalama ${h2h.avgGoals?.toFixed(1)} gol` : "; doğrulanmış H2H skoru bulunamadı"}${edgeNote(over25Prob, over25Market)}.`,
   });
 
   // 2) 7.5 üst korner — gerçek sezon korner verisi + şut hacmi
@@ -419,12 +434,17 @@ function candidatesFor(
     venueCorners && venueCorners.samples >= 2
       ? Math.min(0.5, venueCorners.samples / (venueCorners.samples + 6))
       : 0;
-  const cornerExpected =
-    venueWeight > 0
-      ? Math.round(
-          (cornerModel.expected * (1 - venueWeight) + venueCorners!.expected * venueWeight) * 2,
-        ) / 2
-      : cornerModel.expected;
+  const venueExpected = venueWeight > 0
+    ? cornerModel.expected * (1 - venueWeight) + venueCorners!.expected * venueWeight
+    : cornerModel.expected;
+  const h2hCornerWeight = h2h.avgTotalCorners !== null && h2h.cornerMatches >= 3
+    ? Math.min(0.15, (h2h.cornerMatches / 5) * 0.15)
+    : 0;
+  const cornerExpected = Math.round((
+    h2hCornerWeight > 0
+      ? venueExpected * (1 - h2hCornerWeight) + (h2h.avgTotalCorners ?? venueExpected) * h2hCornerWeight
+      : venueExpected
+  ) * 2) / 2;
   const cornerProb = poissonOver(cornerExpected, 7.5);
   candidates.push({
     type: "corner75",
@@ -437,11 +457,11 @@ function candidatesFor(
       venueCorners && venueWeight > 0
         ? `; ${venueCorners.note}; ağırlık %${Math.round(venueWeight * 100)}`
         : ""
-    } → harmanlanmış beklenti ${cornerExpected.toFixed(1)} korner. Korner hattı için piyasa oranı yayınlanmıyor; bu seçim model bazlıdır.`,
+    }${h2h.cornerMatches > 0 ? `; H2H son ${h2h.cornerMatches} maç ortalama ${h2h.avgTotalCorners?.toFixed(1)} toplam korner (ağırlık %${Math.round(h2hCornerWeight * 100)})` : "; H2H korner örneği yok"} → harmanlanmış beklenti ${cornerExpected.toFixed(1)} korner. Korner hattı için ücretsiz piyasa oranı yoksa seçim model bazlıdır.`,
   });
 
   // 3) İY 0.5 üst gol — ilk yarıda en az 1 gol (takım bazlı gerçek veriyle)
-  const htTeam = firstHalfTeamProbability(match, calibration, splits);
+  const htTeam = firstHalfTeamProbability(match, calibration, splits, h2h);
   const htProb = htTeam.probability;
   const homeGoalsPerMatch =
     homeStats && homeStats.played > 0 ? (match.prediction.xgHome || 0) : match.prediction.xgHome;
@@ -474,7 +494,13 @@ function candidatesFor(
   // istatistikleriyle doğrulanmış takımlardan aday üret; veri yoksa seçim yok.
   const firstHalfCorners = firstHalfCornerEstimate(splits.home, splits.away);
   if (firstHalfCorners) {
-    const firstHalfCornerProb = poissonOver(firstHalfCorners.expected, 3.5);
+    const h2hFirstHalfCornerWeight = h2h.avgFirstHalfCorners !== null && h2h.firstHalfCornerMatches >= 3
+      ? Math.min(0.15, (h2h.firstHalfCornerMatches / 5) * 0.15)
+      : 0;
+    const firstHalfCornerExpected = h2hFirstHalfCornerWeight > 0
+      ? firstHalfCorners.expected * (1 - h2hFirstHalfCornerWeight) + (h2h.avgFirstHalfCorners ?? firstHalfCorners.expected) * h2hFirstHalfCornerWeight
+      : firstHalfCorners.expected;
+    const firstHalfCornerProb = poissonOver(firstHalfCornerExpected, 3.5);
     candidates.push({
       type: "htCorner35",
       probability: firstHalfCornerProb,
@@ -482,7 +508,7 @@ function candidatesFor(
       edge: null,
       confidence: Math.round(Math.min(95, firstHalfCornerProb * 100 * 0.75 + firstHalfCorners.samples * 3)),
       quality: 100 - Math.abs(firstHalfCornerProb - 0.75) * 190 + firstHalfCornerProb * 10 + firstHalfCorners.samples,
-      analysis: `İY 3.5 üst korner modeli %${Math.round(firstHalfCornerProb * 100)} olasılık veriyor. ${firstHalfCorners.note}. Yalnız final maç korner toplamlarıyla doğrulanmış ilk yarı olay kayıtları kullanıldı; ilk yarı korner verisi bulunmayan maç aday yapılmaz.`,
+      analysis: `İY 3.5 üst korner modeli %${Math.round(firstHalfCornerProb * 100)} olasılık veriyor. ${firstHalfCorners.note}${h2h.firstHalfCornerMatches > 0 ? `; H2H son ${h2h.firstHalfCornerMatches} doğrulanmış maçta ilk yarı ortalama ${h2h.avgFirstHalfCorners?.toFixed(1)} korner (ağırlık %${Math.round(h2hFirstHalfCornerWeight * 100)})` : "; H2H ilk yarı korner örneği bulunamadı"}. Yalnız final maç korner toplamlarıyla doğrulanmış ilk yarı olay kayıtları kullanıldı; ilk yarı korner verisi bulunmayan maç aday yapılmaz.`,
     });
   }
 
@@ -526,7 +552,8 @@ async function summaryFor(match: AnalyzedMatch) {
 }
 
 /**
- * Günün tek türden kuponu: ilgili tür için en olası ve güvenli COUPON_SIZE maçı seçilir.
+ * Günün tek türden kuponu: ilgili tür için en olası ve güvenli maçlardan en fazla
+ * COUPON_SIZE (4) tanesi seçilir. 1-3 uygun maç varsa eksik kupon oluşturulur.
  * Türler karıştırılmaz; diğer kuponlarda kullanılan maçlar aday havuzundan çıkarılır.
  */
 async function buildCoupon(
@@ -547,7 +574,7 @@ async function buildCoupon(
     seen.add(match.id);
     return true;
   });
-  if (dayMatches.length < COUPON_SIZE) return null;
+  if (dayMatches.length === 0) return null;
 
   const metric = (match: AnalyzedMatch): number =>
     type === "over25"
@@ -584,12 +611,33 @@ async function buildCoupon(
           homeStats = hs;
           awayStats = as;
         }
-        const splits = needsSplits
-          ? {
-              home: await getTeamSplits(summary?.teamIds.home ?? null, summary?.recent.home ?? []),
-              away: await getTeamSplits(summary?.teamIds.away ?? null, summary?.recent.away ?? []),
-            }
-          : { home: null, away: null };
+        const seasonYear = Number(match.kickoff.slice(0, 4));
+        const [h2h, splits] = await Promise.all([
+          getHeadToHead(
+            match.league.slug,
+            summary?.teamIds.home ?? null,
+            summary?.teamIds.away ?? null,
+            seasonYear,
+          ),
+          needsSplits
+            ? (async () => ({
+                home: await getTeamSplits(
+                  match.league.slug,
+                  summary?.teamIds.home ?? null,
+                  summary?.recent.home ?? [],
+                  seasonYear,
+                  "home",
+                ),
+                away: await getTeamSplits(
+                  match.league.slug,
+                  summary?.teamIds.away ?? null,
+                  summary?.recent.away ?? [],
+                  seasonYear,
+                  "away",
+                ),
+              }))()
+            : Promise.resolve({ home: null, away: null }),
+        ]);
         const candidates = candidatesFor(
           match,
           homeForm,
@@ -598,6 +646,7 @@ async function buildCoupon(
           awayStats,
           calibration,
           splits,
+          h2h,
         );
         const candidate = candidates.find((item) => item.type === type);
         return candidate ? { match, candidate } : null;
@@ -606,8 +655,8 @@ async function buildCoupon(
     evaluated.push(...results.filter((item): item is { match: AnalyzedMatch; candidate: Candidate } => item !== null));
   }
 
-  // Yalnız güvenli (risk: Düşük/Orta) maçlar. Riskli maç kupondaki yerini DOLDURMAZ:
-  // COUPON_SIZE kadar güvenli maç yoksa o kupon hiç oluşturulmaz.
+  // Yalnız güven eşiğini geçen (risk: Düşük/Orta) maçlar. Riskli maç eklenmez;
+  // 1-4 uygun maç varsa hepsi seçilir, kupon hiçbir zaman 4'ü aşmaz.
   const score = (item: { candidate: Candidate; match: AnalyzedMatch }): number =>
     rankScore(item.candidate) * leagueWeight(item.match.league);
   const qualified = evaluated
@@ -618,7 +667,7 @@ async function buildCoupon(
     )
     .sort((a, b) => score(b) - score(a));
 
-  if (qualified.length < COUPON_SIZE) return null;
+  if (qualified.length === 0) return null;
 
   // Değer tercihi: piyasa olasılığının en az 5 puan üstünde olan adaylar varsa
   // (en az 3 tane) sadece onlar arasından seç. Yoksa kuponu öldürmemek için

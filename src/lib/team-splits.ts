@@ -15,10 +15,10 @@ import { verifiedFirstHalfCorners, type RawSummary, type RecentMatchRef } from "
 const ESPN_BASE = "https://site.api.espn.com/apis/site/v2/sports/soccer";
 const SAMPLE_TTL_SECONDS = 6 * 60 * 60;
 const SAMPLE_CACHE_MAX = 800;
-/** Takım başına incelenecek en fazla son maç sayısı */
-export const SAMPLE_LIMIT = 4;
-/** Karar için gereken en az maç sayısı (tek maçla hüküm verilmez) */
-const MIN_SAMPLES = 2;
+/** ESPN takım takviminden takım başına incelenecek en fazla son maç sayısı */
+export const SAMPLE_LIMIT = 10;
+/** Son 10 maç içinde en az 5 geçerli örnek olmadan 1Y ortalamasıyla seçim yapma. */
+const MIN_SAMPLES = 5;
 
 interface RawSummaryLike {
   header?: {
@@ -59,7 +59,131 @@ export interface MatchSample {
   firstHalfCorners: Record<string, number | null>;
 }
 
+interface RawScheduleEvent {
+  id?: string;
+  date?: string;
+  competitions?: {
+    status?: { type?: { state?: string; completed?: boolean; detail?: string; shortDetail?: string } };
+    competitors?: {
+      homeAway?: string;
+      team?: { id?: string };
+      score?: { displayValue?: string } | string;
+    }[];
+  }[];
+}
+
+interface RawSchedule {
+  events?: RawScheduleEvent[];
+}
+
 const sampleCache = new Map<string, { at: number; value: MatchSample | null }>();
+const scheduleCache = new Map<string, { at: number; value: RawScheduleEvent[] }>();
+const scheduleInFlight = new Map<string, Promise<RawScheduleEvent[]>>();
+const sampleInFlight = new Map<string, Promise<MatchSample | null>>();
+const providerWaiters: Array<() => void> = [];
+let activeProviderFetches = 0;
+const MAX_PARALLEL_PROVIDER_FETCHES = 8;
+
+async function withProviderFetchSlot<T>(run: () => Promise<T>): Promise<T> {
+  if (activeProviderFetches >= MAX_PARALLEL_PROVIDER_FETCHES) {
+    await new Promise<void>((resolve) => providerWaiters.push(resolve));
+  }
+  activeProviderFetches += 1;
+  try {
+    return await run();
+  } finally {
+    activeProviderFetches -= 1;
+    providerWaiters.shift()?.();
+  }
+}
+
+function scoreText(value: { displayValue?: string } | string | undefined): string {
+  return typeof value === "string" ? value : value?.displayValue ?? "";
+}
+
+function isCompletedLeagueMatch(event: RawScheduleEvent): boolean {
+  const competition = event.competitions?.[0];
+  const status = competition?.status?.type;
+  const detail = `${status?.detail ?? ""} ${status?.shortDetail ?? ""}`;
+  const kickoff = Date.parse(event.date ?? "");
+  const competitors = competition?.competitors ?? [];
+  return Boolean(
+    event.id && Number.isFinite(kickoff) && kickoff <= Date.now() &&
+    status?.state === "post" && status.completed === true &&
+    !/cancel|postpon|abandon|suspend/i.test(detail) &&
+    competitors.length >= 2 && competitors.every((item) => /^\d+$/.test(scoreText(item.score))),
+  );
+}
+
+async function fetchTeamSchedule(leagueSlug: string, teamId: string, seasonYear: number): Promise<RawScheduleEvent[]> {
+  if (leagueSlug.startsWith("sm.") || leagueSlug.startsWith("af.")) return [];
+  const key = `${leagueSlug}:${teamId}:${seasonYear}`;
+  const cached = scheduleCache.get(key);
+  if (cached && Date.now() - cached.at < SAMPLE_TTL_SECONDS * 1000) return cached.value;
+  const pending = scheduleInFlight.get(key);
+  if (pending) return pending;
+
+  const request = withProviderFetchSlot(async () => {
+    const urlPath = `/apis/site/v2/sports/soccer/${encodeURIComponent(leagueSlug)}/teams/${encodeURIComponent(teamId)}/schedule?season=${seasonYear}`;
+    for (const host of ["site.web.api.espn.com", "site.api.espn.com"]) {
+      try {
+        const response = await fetch(`https://${host}${urlPath}`, {
+          headers: {
+            accept: "application/json, text/plain, */*",
+            "accept-language": "tr-TR,tr;q=0.9,en;q=0.8",
+            "user-agent": "Mozilla/5.0 (compatible; PolatTips/1.0)",
+            referer: "https://www.espn.com/",
+          },
+          next: { revalidate: SAMPLE_TTL_SECONDS },
+          signal: AbortSignal.timeout(7_000),
+        });
+        if (!response.ok) continue;
+        const data = (await response.json()) as RawSchedule;
+        return data.events ?? [];
+      } catch {
+        // Try ESPN's alternate public host below.
+      }
+    }
+    return [];
+  });
+  scheduleInFlight.set(key, request);
+  try {
+    const events = await request;
+    scheduleCache.set(key, { at: Date.now(), value: events });
+    return events;
+  } finally {
+    scheduleInFlight.delete(key);
+  }
+}
+
+/**
+ * ESPN takım takviminden ilgili sahadaki son lig maçlarını alır. Gerekirse
+ * önceki sezonlara da gider; sağlayıcı takvimi yoksa summary'nin gerçek
+ * referanslarını aynı saha filtresiyle kullanır.
+ */
+async function recentTeamRefs(
+  leagueSlug: string,
+  teamId: string,
+  seasonYear: number,
+  fallback: RecentMatchRef[],
+  venue: "home" | "away",
+  limit: number,
+): Promise<RecentMatchRef[]> {
+  const seasons = [seasonYear, seasonYear - 1, seasonYear - 2];
+  const schedules = await Promise.all(seasons.map((year) => fetchTeamSchedule(leagueSlug, teamId, year)));
+  const scheduled = schedules
+    .flat()
+    .filter(isCompletedLeagueMatch)
+    .sort((a, b) => Date.parse(b.date ?? "") - Date.parse(a.date ?? ""))
+    .flatMap((event) => {
+      const competitors = event.competitions?.[0]?.competitors ?? [];
+      const own = competitors.find((item) => String(item.team?.id ?? "") === teamId);
+      if (!own?.homeAway || own.homeAway !== venue || !event.id) return [];
+      return [{ id: event.id, atHome: own.homeAway === "home" }];
+    });
+  const venueFallback = fallback.filter((ref) => ref.atHome === (venue === "home"));
+  return [...new Map([...scheduled, ...venueFallback].map((ref) => [ref.id, ref])).values()].slice(0, limit);
+}
 
 /** Örneklenen maçlarda gerçekleşen toplam korner (global taban için) */
 const cornerObservations: number[] = [];
@@ -77,7 +201,7 @@ function minuteOf(clock: string | undefined): number | null {
   return Number.isFinite(base) ? base : null;
 }
 
-async function fetchSample(eventId: string): Promise<MatchSample | null> {
+async function fetchSampleUnqueued(eventId: string): Promise<MatchSample | null> {
   const cached = sampleCache.get(eventId);
   if (cached && Date.now() - cached.at < SAMPLE_TTL_SECONDS * 1000) return cached.value;
 
@@ -178,6 +302,122 @@ async function fetchSample(eventId: string): Promise<MatchSample | null> {
   return value;
 }
 
+async function fetchSample(eventId: string): Promise<MatchSample | null> {
+  const cached = sampleCache.get(eventId);
+  if (cached && Date.now() - cached.at < SAMPLE_TTL_SECONDS * 1000) return cached.value;
+  const pending = sampleInFlight.get(eventId);
+  if (pending) return pending;
+
+  const request = withProviderFetchSlot(() => fetchSampleUnqueued(eventId));
+  sampleInFlight.set(eventId, request);
+  try {
+    return await request;
+  } finally {
+    sampleInFlight.delete(eventId);
+  }
+}
+
+export interface HeadToHeadEvidence {
+  /** Son 5 tamamlanmış lig karşılaşmasından bulunan maç sayısı */
+  games: number;
+  scoreMatches: number;
+  over25: number;
+  btts: number;
+  avgGoals: number | null;
+  firstHalfMatches: number;
+  firstHalfOver05: number;
+  cornerMatches: number;
+  avgTotalCorners: number | null;
+  firstHalfCornerMatches: number;
+  avgFirstHalfCorners: number | null;
+}
+
+const EMPTY_H2H: HeadToHeadEvidence = {
+  games: 0, scoreMatches: 0, over25: 0, btts: 0, avgGoals: null,
+  firstHalfMatches: 0, firstHalfOver05: 0, cornerMatches: 0, avgTotalCorners: null,
+  firstHalfCornerMatches: 0, avgFirstHalfCorners: null,
+};
+
+/** Son 5 tamamlanmış lig maçının skor, ilk yarı golü ve doğrulanmış korner sinyalleri. */
+export async function getHeadToHead(
+  leagueSlug: string,
+  homeId: string | null,
+  awayId: string | null,
+  seasonYear: number,
+): Promise<HeadToHeadEvidence> {
+  if (!homeId || !awayId || homeId === awayId) return { ...EMPTY_H2H };
+  const seasons = [seasonYear, seasonYear - 1, seasonYear - 2];
+  const schedules = await Promise.all(seasons.map((year) => fetchTeamSchedule(leagueSlug, homeId, year)));
+  const events = [...new Map(schedules.flat()
+    .filter(isCompletedLeagueMatch)
+    .filter((event) => {
+      const competitors = event.competitions?.[0]?.competitors ?? [];
+      return competitors.some((item) => String(item.team?.id ?? "") === homeId) &&
+        competitors.some((item) => String(item.team?.id ?? "") === awayId);
+    })
+    .sort((a, b) => Date.parse(b.date ?? "") - Date.parse(a.date ?? ""))
+    .filter((event) => event.id)
+    .map((event) => [event.id as string, event] as const)).values()]
+    .slice(0, 5);
+  const samples = await Promise.all(events.map((event) => fetchSample(event.id!)));
+
+  let scoreMatches = 0;
+  let over25 = 0;
+  let btts = 0;
+  let goalsTotal = 0;
+  let firstHalfMatches = 0;
+  let firstHalfOver05 = 0;
+  let cornerMatches = 0;
+  let totalCorners = 0;
+  let firstHalfCornerMatches = 0;
+  let totalFirstHalfCorners = 0;
+
+  for (let i = 0; i < events.length; i += 1) {
+    const event = events[i]!;
+    const competitors = event.competitions?.[0]?.competitors ?? [];
+    const homeScoreText = scoreText(competitors.find((item) => String(item.team?.id ?? "") === homeId)?.score);
+    const awayScoreText = scoreText(competitors.find((item) => String(item.team?.id ?? "") === awayId)?.score);
+    const homeScore = Number.parseInt(homeScoreText, 10);
+    const awayScore = Number.parseInt(awayScoreText, 10);
+    if (Number.isFinite(homeScore) && Number.isFinite(awayScore)) {
+      scoreMatches += 1;
+      goalsTotal += homeScore + awayScore;
+      if (homeScore + awayScore > 2) over25 += 1;
+      if (homeScore > 0 && awayScore > 0) btts += 1;
+    }
+
+    const sample = samples[i];
+    if (!sample) continue;
+    if (sample.firstHalfGoals[homeId] !== undefined && sample.firstHalfGoals[awayId] !== undefined) {
+      firstHalfMatches += 1;
+      if ((sample.firstHalfGoals[homeId] ?? 0) + (sample.firstHalfGoals[awayId] ?? 0) > 0) firstHalfOver05 += 1;
+    }
+    const homeCorners = sample.corners[homeId];
+    const awayCorners = sample.corners[awayId];
+    if (homeCorners !== null && homeCorners !== undefined && awayCorners !== null && awayCorners !== undefined) {
+      cornerMatches += 1;
+      totalCorners += homeCorners + awayCorners;
+    }
+    const homeFirstHalfCorners = sample.firstHalfCorners[homeId];
+    const awayFirstHalfCorners = sample.firstHalfCorners[awayId];
+    if (homeFirstHalfCorners !== null && homeFirstHalfCorners !== undefined && awayFirstHalfCorners !== null && awayFirstHalfCorners !== undefined) {
+      firstHalfCornerMatches += 1;
+      totalFirstHalfCorners += homeFirstHalfCorners + awayFirstHalfCorners;
+    }
+  }
+
+  return {
+    games: events.length,
+    scoreMatches, over25, btts,
+    avgGoals: scoreMatches > 0 ? goalsTotal / scoreMatches : null,
+    firstHalfMatches, firstHalfOver05,
+    cornerMatches,
+    avgTotalCorners: cornerMatches > 0 ? totalCorners / cornerMatches : null,
+    firstHalfCornerMatches,
+    avgFirstHalfCorners: firstHalfCornerMatches > 0 ? totalFirstHalfCorners / firstHalfCornerMatches : null,
+  };
+}
+
 export interface VenueFirstHalf {
   matches: number;
   goalsFor: number;
@@ -208,16 +448,21 @@ const EMPTY_VENUE_FH: VenueFirstHalf = { matches: 0, goalsFor: 0, goalsAgainst: 
 const EMPTY_VENUE_CORNERS: VenueCorners = { matches: 0, won: 0, conceded: 0 };
 
 /**
- * Takımın son maçlarından (verilen referanslar) ev/deplasman ayrık
- * ilk yarı gol ve korner ortalamalarını çıkarır.
+ * Takımın ESPN sezon takvimindeki son 10 tamamlanmış maçından (sağlayıcı
+ * döndürürse) ev/deplasman ayrık ilk yarı gol ve korner ortalamalarını çıkarır.
+ * Takvim verisi alınamazsa gerçek summary referanslarına geri döner.
  */
 export async function getTeamSplits(
+  leagueSlug: string,
   teamId: string | null,
   refs: RecentMatchRef[],
+  seasonYear: number,
+  venue: "home" | "away",
   limit = SAMPLE_LIMIT,
 ): Promise<TeamSplits | null> {
-  if (!teamId || refs.length === 0) return null;
-  const picked = refs.slice(0, limit);
+  if (!teamId) return null;
+  const picked = await recentTeamRefs(leagueSlug, teamId, seasonYear, refs, venue, limit);
+  if (picked.length === 0) return null;
   const samples = await Promise.all(picked.map((ref) => fetchSample(ref.id)));
 
   const splits: TeamSplits = {

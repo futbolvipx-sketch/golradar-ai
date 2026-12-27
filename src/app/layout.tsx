@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   keywords: ["futbol tahmin", "kupon", "7.5 üst korner", "ilk yarı gol", "ilk yarı korner", "PolatTips"],
   openGraph: {
     title: "PolatTips",
-    description: "Günün dört farklı maçlık gol, korner ve ilk yarı kuponları; maçlar kuponlar arasında tekrarlanmaz.",
+    description: "Günün gol, korner ve ilk yarı kuponları; her kupon en fazla dört seçim içerir.",
     type: "website",
   },
   icons: {
