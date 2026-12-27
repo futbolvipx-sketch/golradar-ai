@@ -152,14 +152,14 @@ export function CouponBoard({
           <header className="cp-head">
             <div className="cp-title">
               <b>{COUPON_KIND_LABEL[kind]}</b>
-              <em>{COUPON_SIZE} maç · hazırlanıyor</em>
+              <em>En fazla {COUPON_SIZE} maç · hazırlanıyor</em>
             </div>
             <span className="cp-result is-pending">Kupon yok</span>
           </header>
           <p className="cp-reason">
             {kind === "htCorner35"
-              ? `Bugün doğrulanmış ilk yarı korner verisi ve güven eşiğini geçen ${COUPON_SIZE} farklı maç bulunamadı. Veri eksikse tahmin yapılmaz; eşik düşürülmez.`
-              : `Bugün bu tür için yeterli güvenli maç bulunamadı. Riskli maç kupona alınmaz; ${COUPON_SIZE} güvenli maç oluştuğunda kupon otomatik kurulur.`}
+              ? `Bugün doğrulanmış ilk yarı korner verisi ve güven eşiğini geçen maç bulunamadı. 1–${COUPON_SIZE} uygun maç olursa bulunanların hepsi kupona eklenir; veri eksikse tahmin yapılmaz ve eşik düşürülmez.`
+              : `Bugün bu türde güven eşiğini geçen maç bulunamadı. 1–${COUPON_SIZE} uygun maç olursa bulunanların hepsi kupona eklenir; riskli maçla tamamlanmaz.`}
           </p>
         </section>
       )}
@@ -189,9 +189,7 @@ function CouponCard({
         <div className="cp-title">
           <b>{COUPON_KIND_LABEL[coupon.kind]}</b>
           <em>
-            {coupon.selections.length === COUPON_SIZE
-              ? `${COUPON_SIZE} maçlık kupon`
-              : `${coupon.selections.length} maç`}{" "}
+            {`${coupon.selections.length}/${COUPON_SIZE} maç`}{" "}
             · tek kupon
           </em>
         </div>

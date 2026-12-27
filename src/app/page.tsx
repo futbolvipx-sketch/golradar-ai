@@ -85,7 +85,7 @@ export default async function HomePage() {
         <div>
           <h1 className="page-title">Günün Kuponları</h1>
           <p className="page-sub">
-            {feed.dateLabel} · her kupon 4 farklı maç · maçlar kuponlar arasında tekrarlanmaz
+            {feed.dateLabel} · kupon başına en fazla 4 maç · maçlar kuponlar arasında tekrarlanmaz
             {feed.degraded ? " · maç verisi alınamadı" : ` · ${feed.source === "sportmonks" ? "Sportmonks" : "ESPN"} son tarama ${timeLabel(feed.generatedAt)}`}
           </p>
         </div>
@@ -113,9 +113,11 @@ export default async function HomePage() {
 
         <p className="tabs-note">
           Yalnızca <b>İY 0.5 üst gol</b>, <b>İY 3.5 üst korner</b> ve <b>7.5 üst maç korneri</b>
-          kuponları gösterilir. Her kuponda 4 farklı maç hedeflenir; maçlar kuponlar arasında tekrarlanmaz.
-          İY 3.5 korner için sağlayıcının final korner toplamlarıyla doğrulanmış ilk yarı olay kayıtları
-          kullanılır. Dört uygun maç bulunamazsa eşikler düşürülmez, seçim uydurulmaz. Canlı maçlarda
+          kuponları gösterilir. Her kupon en fazla 4 farklı maç içerir; 1–3 uygun maç varsa eksik kupon oluşturulur.
+          Maçlar kuponlar arasında tekrarlanmaz. İY 3.5 korner için sağlayıcının final korner toplamlarıyla
+          doğrulanmış ilk yarı olay kayıtları kullanılır. Model, sağlayıcı sunduğu ölçüde son 5 H2H maçını ve
+          ev sahibinin son 10 lig iç saha maçını ve deplasman takımının son 10 lig deplasman maçını değerlendirir. Veri veya güven
+          eşiği yetmezse seçim uydurulmaz. Canlı maçlarda
           dakika, skor ve mevcut istatistikler gösterilir.
         </p>
 

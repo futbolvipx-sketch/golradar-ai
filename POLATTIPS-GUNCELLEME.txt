@@ -1,0 +1,21 @@
+POLATTIPS — H2H, saha türü ve kısmi kupon güncellemesi
+
+Kapsam
+- Her kuponda üst sınır 4 seçim olarak kalır. Güven eşiğini geçen 1, 2 veya 3 maç varsa bulunan seçimlerin hepsi kupona alınır. Uygun seçim yoksa kupon üretilmez; risk eşikleri düşürülmez.
+- ESPN'in ücretsiz/açık takım takvimlerinden, mevcut maçla aynı ligdeki son 5 tamamlanmış H2H maçı bulunur. Skor, ilk yarı golü ve sağlayıcı doğrularsa toplam/ilk yarı korner örnekleri değerlendirilir. H2H katsayıları sınırlı tutulur.
+- Ev sahibi için son 10 lig iç saha maçı, deplasman takımı için son 10 lig deplasman maçı alınmaya çalışılır; takım takvimleri gerekirse önceki sezonlara uzatılır. Takvim erişilemiyorsa sağlayıcının mevcut gerçek maç referansları aynı saha türüne filtrelenir.
+- İlk yarı kornerleri yalnız sağlayıcı olay verisi maç sonu korner istatistikleriyle doğrulandığında kullanılır. Yeterli doğrulanmış veri yoksa o market için aday çıkmayabilir.
+- Mevcut PolatTips marketleri (7.5 maç korneri, İY 0.5 gol, İY 3.5 korner) ve arayüz korunur. Yeni ücretli API/abonelik eklenmedi; mevcut ESPN ücretsiz kaynağı kullanılır.
+
+Değişen dosyalar
+- src/lib/team-splits.ts
+- src/lib/coupons.ts
+- src/lib/coupon-types.ts
+- src/components/CouponBoard.tsx
+- src/app/page.tsx
+- src/app/layout.tsx
+
+Doğrulama
+- npm run typecheck: başarılı
+- npm run build: başarılı
+- Bu paket PolatTips projesine uygulanmak üzere hazırlandı; henüz GolRadar/PolatTips Render servisine deploy edilmedi.

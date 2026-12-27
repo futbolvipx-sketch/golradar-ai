@@ -29,7 +29,7 @@ export type ActiveCouponKind = Exclude<CouponKind, "goal">;
 /** Yalnız bu üç kupon türü üretilir ve gösterilir. */
 export const COUPON_KINDS: ActiveCouponKind[] = ["corner", "ht05", "htCorner35"];
 
-/** Her ayrı kuponda dört ayrı maç. */
+/** Her kuponda en fazla dört ayrı maç; uygun maç sayısı azsa kupon eksik kalabilir. */
 export const COUPON_SIZE = 4;
 
 export const COUPON_KIND_LABEL: Record<CouponKind, string> = {
