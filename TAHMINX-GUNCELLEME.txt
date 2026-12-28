@@ -1,0 +1,12 @@
+TAHMINX GUNCELLEMESI
+
+- Uygulama adi ve PWA basliklari Tahminx olarak degistirildi.
+- Favicon, ana ekran, Apple touch ve PWA ikonlari aslan cizimli simgeyle guncellendi.
+- Mevcut kupon sekmelerinin yanina Karisik Kupon sekmesi eklendi.
+- Karisik kupon, uc farkli mactan 2.5 Ust Gol, 8.5 Ust Korner ve 3.5 Ust Sari Kart tahmini secer.
+- Sarı kart hesabinda yalnizca saglayicinin takim sezon istatistikleri kullanilir; kart verisi yoksa kupon uydurulmaz.
+- Tahmin olasiliklari garanti degildir. Uygun uc farkli mac ve gerekli veriler yoksa buton acik kalir ama kupon gostermez.
+- İY 0.5 üst gol aktif üretim, görünüm ve başarı istatistiklerinden çıkarıldı; geçmiş kayıtları fiziksel olarak silinmedi.
+- 7.5 üst korner ve İY 3.5 üst korner mevcut kuponları korunuyor. Veritabanı/Blueprint ayarları değişmedi.
+
+Dogrulama: npm run typecheck, npm run build, git diff --check basarili.

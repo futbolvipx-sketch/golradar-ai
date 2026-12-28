@@ -318,6 +318,7 @@ export async function fetchSportmonksTeamStats(teamId: string, seasonId: string)
   };
   const played = select(["matchesplayed", "appearances"]);
   const cornersWon = select(["cornerstaken", "cornerswon", "cornerkicks", "corners"]);
+  const yellowCards = select(["yellowcards", "yellow_cards", "yellow card"]);
   if (played < 3 || cornersWon <= 0) return null;
-  return { played, cornersWon, cornersLost: select(["cornersagainst", "opponentcorners"]) || cornersWon, shots: select(["shotstotal", "totalshots"]), shotsOnTarget: select(["shotson target", "shotsontarget"]) };
+  return { played, cornersWon, cornersLost: select(["cornersagainst", "opponentcorners"]) || cornersWon, shots: select(["shotstotal", "totalshots"]), shotsOnTarget: select(["shotson target", "shotsontarget"]), yellowCards };
 }

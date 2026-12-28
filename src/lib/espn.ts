@@ -76,6 +76,8 @@ export interface TeamSeasonStats {
   cornersLost: number;
   shots: number;
   shotsOnTarget: number;
+  /** Toplam sezon sarı kartı; sağlayıcı yoksa 0 bırakılır. */
+  yellowCards: number;
 }
 
 export interface EspnEvent {
@@ -318,7 +320,7 @@ function parseOdds(raw: unknown, provider: string | undefined): EspnOdds | null 
   };
 }
 
-/** Takım sezon istatistikleri: korner ve şut ortalamaları için */
+/** Takım sezon istatistikleri: korner, şut ve varsa sarı kart ortalamaları için */
 export async function fetchTeamStats(
   leagueSlug: string,
   teamId: string,
@@ -352,6 +354,7 @@ export async function fetchTeamStats(
     cornersLost: stats.get("lostCorners") ?? cornersWon,
     shots: stats.get("totalShots") ?? 0,
     shotsOnTarget: stats.get("shotsOnTarget") ?? 0,
+    yellowCards: stats.get("yellowCards") ?? stats.get("totalYellowCards") ?? stats.get("yellowCardsTotal") ?? 0,
   };
 }
 

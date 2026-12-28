@@ -8,7 +8,7 @@ export const revalidate = 0;
 /** Ayar kontrolü: tüm kayıtlı cihazlara deneme bildirimi gönderir */
 export async function POST() {
   const result = await sendPushToAll({
-    title: "PolatTips · bildirim testi",
+    title: "Tahminx · bildirim testi",
     body: "Bildirimler çalışıyor. Yeni kupon hazır olunca buradan haber vereceğim.",
     url: "/",
     tag: "test",

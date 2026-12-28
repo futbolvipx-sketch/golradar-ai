@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { LiveStatsPayload } from "@/lib/live";
+import type { MixedCoupon } from "@/lib/mixed-coupon";
 import {
   COUPON_KINDS,
   COUPON_KIND_LABEL,
@@ -75,19 +76,21 @@ function OutcomeTag({ selection }: { selection: CouponSelection }) {
 
 export function CouponBoard({
   coupons,
+  mixedCoupon,
   initialLive = {},
 }: {
   coupons: Record<ActiveCouponKind, Coupon | null>;
+  mixedCoupon: MixedCoupon;
   initialLive?: Record<string, LiveStatsPayload>;
 }) {
-  const [tab, setTab] = useState<ActiveCouponKind>(
+  const [tab, setTab] = useState<ActiveCouponKind | "mixed">(
     () => COUPON_KINDS.find((item) => coupons[item] !== null) ?? "corner",
   );
-  const kind = tab;
+  const kind = tab === "mixed" ? null : tab;
   const [live, setLive] = useState<Record<string, LiveStats>>(initialLive);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
-  const coupon = coupons[kind];
+  const coupon = kind ? coupons[kind] : null;
   const liveKeys = useMemo(() => {
     if (!coupon) return [];
     const started = coupon.selections.filter((selection) => selection.state !== "pre");
@@ -138,9 +141,20 @@ export function CouponBoard({
             <span className="msw-label">{COUPON_KIND_SHORT[item]}</span>
           </button>
         ))}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "mixed"}
+          className={`msw-btn ${tab === "mixed" ? "is-active" : ""}`}
+          onClick={() => setTab("mixed")}
+        >
+          <span className="msw-label">KARIŞIK KUPON</span>
+        </button>
       </div>
 
-      {coupon ? (
+      {tab === "mixed" ? (
+        <MixedCouponCard coupon={mixedCoupon} />
+      ) : coupon ? (
         <CouponCard
           coupon={coupon}
           live={live}
@@ -151,7 +165,7 @@ export function CouponBoard({
         <section className="coupon daily">
           <header className="cp-head">
             <div className="cp-title">
-              <b>{COUPON_KIND_LABEL[kind]}</b>
+              <b>{COUPON_KIND_LABEL[kind!]}</b>
               <em>En fazla {COUPON_SIZE} maç · hazırlanıyor</em>
             </div>
             <span className="cp-result is-pending">Kupon yok</span>
@@ -164,6 +178,64 @@ export function CouponBoard({
         </section>
       )}
     </div>
+  );
+}
+
+function MixedCouponCard({ coupon }: { coupon: MixedCoupon }) {
+  const missingLabels: Record<string, string> = {
+    goals25: "2.5 üst gol",
+    corners85: "8.5 üst korner",
+    yellowCards35: "3.5 üst sarı kart",
+  };
+  const names = coupon.missingMarkets.map((market) => missingLabels[market] ?? market);
+
+  return (
+    <section className="coupon daily is-goal mixed-coupon">
+      <header className="cp-head">
+        <div className="cp-title">
+          <b>Karışık Kupon</b>
+          <em>3 ayrı maç · 3 farklı market</em>
+        </div>
+        <span className={`cp-result ${coupon.selections.length === 3 ? "is-pending" : "is-miss"}`}>
+          {coupon.selections.length === 3 ? "Tahmin" : "Veri bekleniyor"}
+        </span>
+      </header>
+      {coupon.selections.length === 3 ? (
+        <>
+          <div className="cp-stats">
+            <span>Yaklaşık birleşik olasılık %{Math.round(coupon.probability * 100)}</span>
+            <span>3 farklı maç</span>
+          </div>
+          <ul className="cp-sel-list">
+            {coupon.selections.map((selection, index) => (
+              <li className="cp-sel" key={`${selection.matchId}-${selection.market}`}>
+                <div className="cp-sel-head">
+                  <span className="cp-sel-match">
+                    <i className="cp-no">{index + 1}</i>
+                    {selection.home} - {selection.away}
+                  </span>
+                  <span className="cp-sel-prob">%{Math.round(selection.probability * 100)}</span>
+                </div>
+                <div className="cp-sel-meta">
+                  <span className="cp-sel-type">{selection.label}</span>
+                  <span>{selection.league} · {kickoffShort(selection.kickoff)}</span>
+                </div>
+                <p className="cp-sel-analysis">{selection.evidence}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="cp-prob-note">
+            Yüzdeler model tahminidir, kesinlik veya garanti değildir. Birleşik yüzde üç seçimin yaklaşık
+            olasılık çarpımıdır; maç sonuçları değişkenlik gösterebilir.
+          </p>
+        </>
+      ) : (
+        <p className="cp-reason">
+          {coupon.reason ?? `Üç ayrı maç için gereken veriler henüz tamamlanmadı${names.length ? `: ${names.join(", ")}` : ""}.`}
+          {" "}İstatistik eksikken seçim uydurulmaz.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -198,11 +270,7 @@ function CouponCard({
 
       <div className="cp-stats">
         <span>
-          {coupon.kind === "corner"
-            ? "7.5 üst maç korneri"
-            : coupon.kind === "htCorner35"
-              ? "İY 3.5 üst korner"
-              : "İY 0.5 üst gol"}
+          {coupon.kind === "corner" ? "7.5 üst maç korneri" : "İY 3.5 üst korner"}
         </span>
         <span title="Maç seçimlerinin model olasılıkları çarpılarak hesaplanan yaklaşık değer.">
           Yaklaşık kupon olasılığı %{Math.round(coupon.probability * 100)}
