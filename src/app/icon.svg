@@ -1,11 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#e8bd63"/>
-      <stop offset="100%" stop-color="#c9763f"/>
-    </linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1b291d"/><stop offset="1" stop-color="#07120d"/></linearGradient>
+    <linearGradient id="mane" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#f2cb70"/><stop offset="1" stop-color="#b66b35"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff1c5"/><stop offset="1" stop-color="#e4b66e"/></linearGradient>
   </defs>
-  <rect width="32" height="32" rx="8" fill="#12100f"/>
-  <path d="M11 24V8h5.2c3.3 0 5.3 1.8 5.3 4.7 0 3-2.1 4.9-5.5 4.9h-2V24z" fill="url(#p)"/>
-  <circle cx="24.5" cy="24.5" r="2.6" fill="#d3574a"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="218" fill="#d79949" opacity=".17"/>
+  <path d="M256 55l38 28 47-14 27 42 50 2 12 49 43 27-8 49 28 39-25 43 8 49-41 28-12 49-50 3-27 41-47-14-43 29-42-29-48 14-27-41-50-3-12-49-41-28 8-49-25-43 28-39-8-49 43-27 12-49 50-2 27-42 47 14z" fill="url(#mane)" stroke="#f7d790" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M161 167l63-42 32 35 32-35 63 42-9 81-22 117-64 60-64-60-22-117z" fill="url(#face)" stroke="#6c3f24" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M151 174l-43-31 8 73 50 32zm210 0l43-31-8 73-50 32z" fill="#d88c45" stroke="#6c3f24" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M174 247q31-30 64 0m36 0q33-30 64 0" fill="none" stroke="#452e23" stroke-width="14" stroke-linecap="round"/>
+  <ellipse cx="207" cy="260" rx="9" ry="12" fill="#172015"/><ellipse cx="305" cy="260" rx="9" ry="12" fill="#172015"/>
+  <path d="M228 293q28-20 56 0l-8 26h-40z" fill="#513023"/>
+  <path d="M256 319v23m0 0q-25 31-48 4m48-4q25 31 48 4" fill="none" stroke="#513023" stroke-width="11" stroke-linecap="round"/>
+  <path d="M192 321l-56-10m56 31l-57 11m241-32l-56 10m56 11l-57-11" fill="none" stroke="#68452e" stroke-width="7" stroke-linecap="round" opacity=".8"/>
+  <path d="M208 382q48 29 96 0" fill="none" stroke="#7f4d2b" stroke-width="9" stroke-linecap="round"/>
+  <path d="M190 137l29 18m103-18l-29 18" stroke="#fff0be" stroke-width="8" stroke-linecap="round" opacity=".7"/>
 </svg>

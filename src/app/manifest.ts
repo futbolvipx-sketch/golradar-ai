@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 /** PWA manifesti — /manifest.webmanifest olarak sunulur */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "PolatTips — günün kuponları",
-    short_name: "PolatTips",
+    name: "Tahminx — günün kuponları",
+    short_name: "Tahminx",
     description:
-      "7.5 üst korner, İY 0.5 üst gol ve İY 3.5 üst korner kuponları. Aynı maç kuponlar arasında tekrarlanmaz; sonuçlar gerçek maç verisiyle izlenir.",
+      "Korner ve karışık futbol tahminleri; yüzdeler model olasılığıdır, kesinlik garantisi değildir.",
     start_url: "/",
     scope: "/",
     display: "standalone",

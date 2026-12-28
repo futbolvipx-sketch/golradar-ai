@@ -6,16 +6,16 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "PolatTips — 7.5 üst korner, İY 0.5 üst gol ve İY 3.5 üst korner kuponları",
-    template: "%s · PolatTips",
+    default: "Tahminx — futbol maç tahminleri ve kuponlar",
+    template: "%s · Tahminx",
   },
   description:
-    "PolatTips: 7.5 üst maç korneri, İY 0.5 üst gol ve İY 3.5 üst korner kuponları. Tahmin sonuçları gerçek maç verileriyle izlenir.",
-  applicationName: "PolatTips",
-  keywords: ["futbol tahmin", "kupon", "7.5 üst korner", "ilk yarı gol", "ilk yarı korner", "PolatTips"],
+    "Tahminx: 7.5 üst maç korneri, İY 3.5 üst korner ve karışık futbol tahminleri.",
+  applicationName: "Tahminx",
+  keywords: ["futbol tahmin", "kupon", "7.5 üst korner", "ilk yarı korner", "Tahminx"],
   openGraph: {
-    title: "PolatTips",
-    description: "Günün gol, korner ve ilk yarı kuponları; her kupon en fazla dört seçim içerir.",
+    title: "Tahminx",
+    description: "Günün korner ve karışık maç tahminleri; yüzdeler model olasılığıdır.",
     type: "website",
   },
   icons: {
@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  appleWebApp: { capable: true, title: "PolatTips", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Tahminx", statusBarStyle: "black-translucent" },
   formatDetection: { telephone: false },
 };
 
@@ -38,7 +38,7 @@ export const viewport: Viewport = {
 
 const BOOT_SCRIPT = `
 try {
-  var saved = localStorage.getItem("polattips-theme");
+  var saved = localStorage.getItem("tahminx-theme");
   var theme = saved === "dark" ? "dark" : "light";
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;

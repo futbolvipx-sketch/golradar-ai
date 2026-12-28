@@ -3421,7 +3421,7 @@ body {
   font-weight: 800;
 }
 
-/* İY 0.5 kartı */
+/* İlk yarı kupon kartı */
 .fh-card {
   padding: 12px 13px;
   border-radius: var(--radius);
@@ -4270,3 +4270,10 @@ body {
 .cp-prob-note { margin: -1px 0 9px; }
 .feed-freshness { margin: 4px 2px 0; color: var(--dim); font-size: .68rem; line-height: 1.45; }
 .feed-freshness.is-stale { color: var(--amber); }
+
+.msw-bar.is-dense .msw-btn:last-child .msw-label {
+  font-size: 0.67rem;
+}
+.mixed-coupon .cp-prob-note {
+  margin-top: 10px;
+}

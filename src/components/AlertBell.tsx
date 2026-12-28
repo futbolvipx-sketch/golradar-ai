@@ -66,7 +66,7 @@ export function AlertBell() {
       setToast(`${lead.title}`);
       window.setTimeout(() => setToast(null), 12_000);
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        new Notification("PolatTips", { body: `${lead.title} · ${lead.body}`, tag: lead.id });
+        new Notification("Tahminx", { body: `${lead.title} · ${lead.body}`, tag: lead.id });
       }
     } catch {
       /* ağ hatası — sessiz */

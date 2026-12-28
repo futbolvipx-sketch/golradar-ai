@@ -9,7 +9,7 @@ export default function NotFound() {
       <main className="screen">
         <div className="empty" style={{ marginTop: 40 }}>
           <h3>Sayfa bulunamadı</h3>
-          <p>PolatTips&apos;te yalnızca günün iki kuponu var. Aşağıdan kuponlara dönebilirsin.</p>
+          <p>Günün kuponlarına dönmek için aşağıdaki düğmeye dokun.</p>
           <Link className="cta" href="/">
             Günün kuponları
           </Link>

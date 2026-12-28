@@ -1,4 +1,4 @@
-/* PolatTips service worker — PWA kurulumu, web push ve HIZLI AÇILIŞ.
+/* Tahminx service worker — PWA kurulumu, web push ve HIZLI AÇILIŞ.
 
    Neden: Render ücretsiz planında sunucu 15 dakika trafik olmayınca uyuyor ve
    ilk açılış 20-35 sn beyaz ekranla geçiyordu. Artık son başarılı sayfa
@@ -7,8 +7,8 @@
 
    API yanıtları (skor/oran) önbelleklenmez — onlar her zaman ağdan gelir. */
 
-const VERSION = "polattips-sw-v2";
-const PAGES = "polattips-pages-v2";
+const VERSION = "tahminx-sw-v3";
+const PAGES = "tahminx-pages-v3";
 const NAV_TIMEOUT_MS = 4000;
 
 self.addEventListener("install", (event) => {
@@ -43,7 +43,7 @@ self.addEventListener("activate", (event) => {
 
 const OFFLINE_HTML = `<!doctype html><html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bağlantı yok · PolatTips</title>
+<title>Bağlantı yok · Tahminx</title>
 <style>html{background:#050807;color:#e8f6ee;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 display:grid;place-items:center;min-height:100vh;margin:0;text-align:center;padding:24px}
 .b{max-width:320px}.d{width:10px;height:10px;border-radius:50%;background:#33dd79;margin:0 auto 18px}
@@ -120,12 +120,12 @@ self.addEventListener("push", (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch (error) {
-    payload = { title: "PolatTips", body: event.data ? event.data.text() : "" };
+    payload = { title: "Tahminx", body: event.data ? event.data.text() : "" };
   }
-  const title = payload.title || "PolatTips";
+  const title = payload.title || "Tahminx";
   const options = {
     body: payload.body || "",
-    tag: payload.tag || "polattips",
+    tag: payload.tag || "tahminx",
     icon: "/icons/icon-192.png",
     badge: "/icons/favicon-64.png",
     lang: "tr",

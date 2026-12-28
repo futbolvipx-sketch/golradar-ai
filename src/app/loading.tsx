@@ -3,8 +3,9 @@ export default function Loading() {
     <div className="app">
       <header className="topbar">
         <div className="brand">
+          <span className="brand-mark" aria-hidden="true"><img src="/icons/tahminx-lion.svg" width="30" height="30" alt="" /></span>
           <span className="brand-text">
-            <span className="brand-title">POLATTIPS</span>
+            <span className="brand-title">TAHMINX</span>
             <span className="brand-sub">yükleniyor…</span>
           </span>
         </div>

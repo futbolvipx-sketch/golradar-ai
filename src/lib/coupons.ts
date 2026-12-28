@@ -724,8 +724,8 @@ async function buildCoupon(
 }
 
 /**
- * Günün ayrı kuponlarını üretir: 2.5 üst gol, 7.5 üst korner, İY 0.5 üst gol
- * ve doğrulanmış veriye bağlı İY 3.5 üst korner. Kuponlar maç paylaşmaz.
+ * Günün ayrı kuponlarını üretir: 7.5 üst korner ve doğrulanmış veriye bağlı
+ * İY 3.5 üst korner. Kuponlar maç paylaşmaz.
  * Gün içinde bir kez oluşturulur; maçlar başlayana kadar seçimler sabit kalır.
  */
 async function ensureDayCoupons(
@@ -1094,7 +1094,7 @@ export async function getCouponBoards(): Promise<CouponBoards> {
   const all = Object.entries(data.days)
     .sort((a, b) => (a[0] < b[0] ? 1 : -1))
     .flatMap(([, coupons]) => coupons)
-    .filter((coupon) => coupon.kind !== "goal");
+    .filter((coupon) => coupon.kind !== "goal" && coupon.kind !== "ht05");
 
   const sorted = [...all].sort((a, b) => {
     if (a.dateKey !== b.dateKey) return a.dateKey < b.dateKey ? 1 : -1;
@@ -1144,7 +1144,7 @@ export function getCouponStats(range: StatsRange = "day"): CouponStats {
   const coupons = Object.entries(data.days)
     .filter(([dateKey]) => inRange(dateKey))
     .flatMap(([, list]) => list)
-    .filter((coupon) => coupon.kind !== "goal");
+    .filter((coupon) => coupon.kind !== "goal" && coupon.kind !== "ht05");
 
   const decided = coupons.filter((coupon) => coupon.result === "won" || coupon.result === "lost");
   const won = coupons.filter((coupon) => coupon.result === "won").length;
@@ -1268,7 +1268,7 @@ export function getModelReport(range: StatsRange = "month"): ModelReport {
   const coupons = Object.entries(data.days)
     .filter(([dateKey]) => inRange(dateKey))
     .flatMap(([, list]) => list)
-    .filter((coupon) => coupon.kind !== "goal");
+    .filter((coupon) => coupon.kind !== "goal" && coupon.kind !== "ht05");
 
   const picks = coupons.flatMap((coupon) => coupon.selections);
   const settled = picks.filter(

@@ -289,9 +289,9 @@ export default async function SuccessPage() {
         </section>
 
         <p className="disclaimer">
-          Başarı yüzdesi yalnızca <b>sonuçlanmış</b> kuponları sayar; bekleyen ve iptal olan kuponlar
-          yüzdeye dahil edilmez. Sonuçlar İY 0.5 üst gol, İY 3.5 üst korner ve maç korneri
-          verilerinden hesaplanır.
+          Başarı yüzdesi yalnızca <b>sonuçlanmış</b> aktif kuponları sayar; bekleyen ve iptal olan kuponlar
+          yüzdeye dahil edilmez. Artık aktif olmayan geçmiş tahminler silinmeden görünüm ve başarı
+          hesaplarının dışında tutulur.
         </p>
       </main>
     </div>

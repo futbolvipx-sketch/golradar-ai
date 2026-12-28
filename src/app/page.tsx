@@ -6,6 +6,7 @@ import { KeepWarm } from "@/components/KeepWarm";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { COUPON_KINDS, getCouponBoards, type Coupon, type ActiveCouponKind } from "@/lib/coupons";
 import { getTodayFeed } from "@/lib/feed";
+import { buildMixedCoupon } from "@/lib/mixed-coupon";
 import { fetchLiveMap } from "@/lib/live";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,10 @@ export default async function HomePage() {
   const boards = await getCouponBoards();
   const all = [...boards.fresh, ...boards.started, ...boards.completed];
   const today = all.filter((coupon) => coupon.dateKey === feed.dateKey);
+  const mixedCoupon = buildMixedCoupon(
+    feed.matches,
+    today.flatMap((coupon) => coupon.selections.map((selection) => selection.matchId)),
+  );
 
   const byKind = COUPON_KINDS.reduce(
     (acc, kind) => {
@@ -60,18 +65,13 @@ export default async function HomePage() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 32 32" width="26" height="26">
-              <circle cx="16" cy="16" r="12" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.5" />
-              <circle cx="16" cy="16" r="7" fill="none" stroke="currentColor" strokeWidth="1.4" opacity="0.75" />
-              <circle cx="16" cy="16" r="2.4" fill="currentColor" />
-              <line x1="16" y1="16" x2="25" y2="10" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
+            <img src="/icons/tahminx-lion.svg" width="30" height="30" alt="" />
           </span>
           <span className="brand-text">
-            <span className="brand-title">POLATTIPS</span>
+            <span className="brand-title">TAHMINX</span>
             <span className="brand-sub">
               <i className="live-dot" aria-hidden="true" />
-              3 kupon
+              3 kupon + karışık
             </span>
           </span>
         </div>
@@ -92,7 +92,7 @@ export default async function HomePage() {
       </div>
 
       <main className="screen">
-        <CouponBoard coupons={byKind} initialLive={initialLive} />
+        <CouponBoard coupons={byKind} mixedCoupon={mixedCoupon} initialLive={initialLive} />
 
         <Link className="track-btn" href="/basar">
           <span className="track-icon" aria-hidden="true">
@@ -112,8 +112,9 @@ export default async function HomePage() {
         </Link>
 
         <p className="tabs-note">
-          Yalnızca <b>İY 0.5 üst gol</b>, <b>İY 3.5 üst korner</b> ve <b>7.5 üst maç korneri</b>
-          kuponları gösterilir. Her kupon en fazla 4 farklı maç içerir; 1–3 uygun maç varsa eksik kupon oluşturulur.
+          Ayrı sekmelerde <b>İY 3.5 üst korner</b>, <b>7.5 üst maç korneri</b> ve
+          <b> Karışık Kupon</b> gösterilir. Karışık kuponda üç ayrı maç için sırasıyla 2.5 üst gol, 8.5 üst korner
+          ve 3.5 üst sarı kart tahmini bulunur. Her kupon en fazla 4 farklı maç içerir; 1–3 uygun maç varsa eksik kupon oluşturulur.
           Maçlar kuponlar arasında tekrarlanmaz. İY 3.5 korner için sağlayıcının final korner toplamlarıyla
           doğrulanmış ilk yarı olay kayıtları kullanılır. Model, sağlayıcı sunduğu ölçüde son 5 H2H maçını ve
           ev sahibinin son 10 lig iç saha maçını ve deplasman takımının son 10 lig deplasman maçını değerlendirir. Veri veya güven
